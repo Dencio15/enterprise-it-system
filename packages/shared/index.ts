@@ -1,5 +1,5 @@
 export type { Machine, MachineStatus, MachineMetrics, ContainerType } from './contracts/models/machine.model';
-export type { User } from './contracts/models/user.model';
+export type { User, UserDto } from './contracts/models/user.model';
 export type { MachineStatusChangedPayload, MetricsUpdatedPayload, TaskCompletedPayload } from './realtime/signalr.types';
 export type { TaskDto } from './contracts/models/task.model';
 export type { Employee } from './contracts/models/employee.model';
