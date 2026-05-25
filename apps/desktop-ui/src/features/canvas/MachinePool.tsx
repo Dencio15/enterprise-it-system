@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import type { Machine, MachineStatus } from '@enterprise-it/shared';
 import { useMachineStore } from '@/store/machineStore';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
@@ -14,15 +14,44 @@ interface Props {
 
 export function MachinePool({ machines, placedMachineIds, manageMode }: Props) {
   const [search, setSearch] = useState('');
+  const [collapsed, setCollapsed] = useState(false);
   const unplaced = machines.filter((m) => !placedMachineIds.has(m.id));
   const filtered = search.trim()
     ? unplaced.filter((m) => m.hostname.toLowerCase().includes(search.toLowerCase()))
     : unplaced;
 
+  // Auto-collapse when all machines are placed
+  useEffect(() => {
+    if (unplaced.length === 0) setCollapsed(true);
+  }, [unplaced.length]);
+
   const { setNodeRef, isOver } = useDroppable({
     id: 'machine-pool',
     disabled: !manageMode,
   });
+
+  if (collapsed) {
+    return (
+      <div
+        ref={setNodeRef}
+        className={`w-8 shrink-0 flex flex-col items-center border-l transition-colors
+          ${isOver && manageMode ? 'bg-blue-950/40 border-blue-500/50' : 'bg-[#0d1625] border-slate-700/50'}`}
+      >
+        <button
+          onClick={() => setCollapsed(false)}
+          title="Expand unassigned panel"
+          className="w-full flex flex-col items-center gap-2 pt-3 pb-2 text-slate-500 hover:text-slate-300 transition-colors"
+        >
+          <ChevronLeft size={12} />
+          {unplaced.length > 0 && (
+            <span className="text-[9px] font-mono text-amber-400 [writing-mode:vertical-rl] tracking-wider">
+              {unplaced.length}
+            </span>
+          )}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -33,7 +62,16 @@ export function MachinePool({ machines, placedMachineIds, manageMode }: Props) {
       <div className="px-3 py-2.5 border-b border-slate-700/50 space-y-2">
         <div className="flex items-center justify-between">
           <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Unassigned</p>
-          <p className="text-[10px] text-slate-600">{unplaced.length} machine{unplaced.length !== 1 ? 's' : ''}</p>
+          <div className="flex items-center gap-2">
+            <p className="text-[10px] text-slate-600">{unplaced.length} machine{unplaced.length !== 1 ? 's' : ''}</p>
+            <button
+              onClick={() => setCollapsed(true)}
+              title="Collapse panel"
+              className="text-slate-600 hover:text-slate-400 transition-colors"
+            >
+              <ChevronRight size={10} />
+            </button>
+          </div>
         </div>
         <div className="relative">
           <Search size={10} className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />

@@ -22,7 +22,9 @@ export function MachinesPage() {
   const saveCanvas = useSaveCanvas();
   const deleteCanvas = useDeleteCanvas();
 
-  const [selectedLayoutId, setSelectedLayoutId] = useState<string | null>(null);
+  const [selectedLayoutId, setSelectedLayoutId] = useState<string | null>(
+    () => localStorage.getItem('canvas:lastLayoutId'),
+  );
   const [manageMode, setManageMode] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [newDept, setNewDept] = useState('');
@@ -38,6 +40,7 @@ export function MachinesPage() {
     if (!newDept.trim() || isNaN(floor)) return;
     const layout = await createCanvas.mutateAsync({ department: newDept.trim(), floor });
     setSelectedLayoutId(layout.id);
+    localStorage.setItem('canvas:lastLayoutId', layout.id);
     setNewDept('');
     setNewFloor('1');
     setShowCreate(false);
@@ -57,7 +60,10 @@ export function MachinesPage() {
     setDeleteError('');
     try {
       await deleteCanvas.mutateAsync(deleteTarget.id);
-      if (selectedLayout?.id === deleteTarget.id) setSelectedLayoutId(null);
+      if (selectedLayout?.id === deleteTarget.id) {
+        setSelectedLayoutId(null);
+        localStorage.removeItem('canvas:lastLayoutId');
+      }
       setDeleteTarget(null);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Delete failed.';
@@ -162,7 +168,11 @@ export function MachinesPage() {
             <div className="relative flex items-center">
               <select
                 value={selectedLayout?.id ?? ''}
-                onChange={(e) => { setSelectedLayoutId(e.target.value); setManageMode(false); }}
+                onChange={(e) => {
+                  setSelectedLayoutId(e.target.value);
+                  localStorage.setItem('canvas:lastLayoutId', e.target.value);
+                  setManageMode(false);
+                }}
                 className="appearance-none pl-3 pr-8 py-1.5 text-xs bg-slate-800 border border-slate-700/60 text-slate-200 rounded-lg cursor-pointer focus:outline-none focus:border-slate-500 hover:border-slate-600 transition-colors"
               >
                 {layouts.map((l) => (
