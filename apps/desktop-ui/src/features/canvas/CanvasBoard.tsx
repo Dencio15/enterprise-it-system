@@ -56,7 +56,7 @@ interface Props {
   machines: Machine[];
   manageMode: boolean;
   onSave: (newData: CanvasData) => void;
-  onAssigned?: (hostname: string, roomName: string) => void;
+  onAssigned?: (hostname: string, roomName: string, action?: 'assign' | 'unassign') => void;
   globalPlacedIds?: Set<string>;
 }
 
@@ -384,7 +384,7 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
     setRooms(next);
     setPendingAssign(null);
     qc.invalidateQueries({ queryKey: ['tasks'] });
-    onAssigned?.(pendingAssign.hostname, pendingAssign.roomName);
+    onAssigned?.(pendingAssign.hostname, pendingAssign.roomName, 'assign');
   }
 
   // ── Unassignment ─────────────────────────────────────────────────────────────
@@ -406,7 +406,7 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
     setRooms(next);
     setPendingUnassign(null);
     qc.invalidateQueries({ queryKey: ['tasks'] });
-    onAssigned?.(hostname, roomName);
+    onAssigned?.(hostname, roomName, 'unassign');
   }
 
   // ── Drag end ────────────────────────────────────────────────────────────────

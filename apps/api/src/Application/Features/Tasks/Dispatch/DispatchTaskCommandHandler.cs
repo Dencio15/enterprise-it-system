@@ -18,8 +18,8 @@ public class DispatchTaskCommandHandler(
         if (machine is null)
             return Result.Fail("Machine not found.");
 
-        // Work-order actions (e.g. "assign") are handled by humans, not the agent.
-        bool isAgentCommand = request.Action != "assign";
+        // Work-order actions handled by humans, not the agent.
+        bool isAgentCommand = request.Action is not ("assign" or "unassign");
 
         if (isAgentCommand && !agentNotifier.IsConnected(request.MachineId))
             return Result.Fail("Agent is not currently connected.");

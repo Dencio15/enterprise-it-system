@@ -140,8 +140,12 @@ export function MachinesPage() {
     };
   }, [selectedLayout, allTasks]);
 
-  function handleAssignToast(hostname: string, roomName: string) {
-    toast.success(`Assignment task created for ${hostname} → ${roomName}`);
+  function handleAssignToast(hostname: string, roomName: string, action?: 'assign' | 'unassign') {
+    toast.success(
+      action === 'unassign'
+        ? `Unassign task created for ${hostname} from ${roomName}`
+        : `Assign task created for ${hostname} → ${roomName}`,
+    );
   }
 
   if (isLoading) {
