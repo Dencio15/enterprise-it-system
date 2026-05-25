@@ -17,7 +17,8 @@ import type { CanvasLayoutDto, CanvasData } from '@enterprise-it/shared';
 export function MachinesPage() {
   const { data: machines = [], isLoading: machinesLoading } = useMachines();
   const { data: layouts = [], isLoading: layoutsLoading } = useCanvasLayouts();
-  const { data: allTasks = [] } = useTasks(100);
+  const { data: allTasksData } = useTasks(1, 100);
+  const allTasks = allTasksData?.items ?? [];
   const createCanvas = useCreateCanvas();
   const saveCanvas = useSaveCanvas();
   const deleteCanvas = useDeleteCanvas();

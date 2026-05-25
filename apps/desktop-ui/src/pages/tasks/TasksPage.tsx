@@ -1,19 +1,26 @@
 import { useState } from 'react';
-import { CheckCircle, XCircle, Clock, RefreshCw, ClipboardList } from 'lucide-react';
+import { CheckCircle, XCircle, Clock, RefreshCw, ClipboardList, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTasks } from '@/features/tasks/useTasks';
 import { TaskDetailDialog } from '@/features/tasks/TaskDetailDialog';
 import type { TaskDto } from '@enterprise-it/shared';
 
+const PAGE_SIZE = 10;
+
 export function TasksPage() {
-  const { data: tasks = [], isLoading, isError, refetch, isFetching } = useTasks(10);
+  const [page, setPage] = useState(1);
+  const { data, isLoading, isError, refetch, isFetching } = useTasks(page, PAGE_SIZE);
   const [selected, setSelected] = useState<TaskDto | null>(null);
+
+  const tasks = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-lg font-semibold text-slate-100">Tasks</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{tasks.length} recent tasks</p>
+          <p className="text-sm text-slate-500 mt-0.5">{total} task{total !== 1 ? 's' : ''} total</p>
         </div>
         <button
           onClick={() => refetch()}
@@ -49,45 +56,97 @@ export function TasksPage() {
       )}
 
       {tasks.length > 0 && (
-        <div className="bg-surface-raised border border-slate-700/50 rounded-xl overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-700/50">
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Status</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Action</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Machine</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Created</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Notes</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-700/30">
-              {tasks.map((t) => (
-                <tr
-                  key={t.id}
-                  onClick={() => setSelected(t)}
-                  className="hover:bg-slate-800/40 transition-colors cursor-pointer"
-                >
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <StatusIcon status={t.status} />
-                      <StatusBadge status={t.status} />
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-slate-300 capitalize font-medium">{t.action}</td>
-                  <td className="px-4 py-3 text-slate-400 font-mono text-xs">
-                    {t.machineHostname ?? t.machineId.slice(0, 8)}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
-                    {new Date(t.createdAt).toLocaleString()}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-500 max-w-xs truncate">
-                    {t.output ?? <span className="text-slate-700 italic">Click to view</span>}
-                  </td>
+        <>
+          <div className="bg-surface-raised border border-slate-700/50 rounded-xl overflow-hidden">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-700/50">
+                  <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Status</th>
+                  <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Action</th>
+                  <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Machine</th>
+                  <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Created</th>
+                  <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Notes</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-700/30">
+                {tasks.map((t) => (
+                  <tr
+                    key={t.id}
+                    onClick={() => setSelected(t)}
+                    className="hover:bg-slate-800/40 transition-colors cursor-pointer"
+                  >
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <StatusIcon status={t.status} />
+                        <StatusBadge status={t.status} />
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-slate-300 capitalize font-medium">{t.action}</td>
+                    <td className="px-4 py-3 text-slate-400 font-mono text-xs">
+                      {t.machineHostname ?? t.machineId.slice(0, 8)}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
+                      {new Date(t.createdAt).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-500 max-w-xs truncate">
+                      {t.output ?? <span className="text-slate-700 italic">Click to view</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination */}
+          <div className="flex items-center justify-between px-1">
+            <p className="text-xs text-slate-500">
+              Page {page} of {totalPages} &middot; {total} total
+            </p>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1 || isFetching}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-700/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                <ChevronLeft size={16} />
+              </button>
+
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 2)
+                .reduce<(number | '...')[]>((acc, p, idx, arr) => {
+                  if (idx > 0 && (p as number) - (arr[idx - 1] as number) > 1) acc.push('...');
+                  acc.push(p);
+                  return acc;
+                }, [])
+                .map((p, i) =>
+                  p === '...' ? (
+                    <span key={`ellipsis-${i}`} className="px-1 text-xs text-slate-600">…</span>
+                  ) : (
+                    <button
+                      key={p}
+                      onClick={() => setPage(p as number)}
+                      disabled={isFetching}
+                      className={`min-w-[28px] h-7 px-2 rounded-lg text-xs transition-colors disabled:opacity-60 ${
+                        p === page
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700/40'
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  ),
+                )}
+
+              <button
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages || isFetching}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-700/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          </div>
+        </>
       )}
 
       {selected && (

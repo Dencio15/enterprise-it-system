@@ -17,11 +17,12 @@ public class TasksController(ISender sender) : ControllerBase
 
     [HttpGet("/api/tasks")]
     public async Task<IActionResult> GetRecent(
-        [FromQuery] int limit = 20,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
         [FromQuery] Guid? machineId = null,
         CancellationToken ct = default)
     {
-        var result = await sender.Send(new GetRecentTasksQuery(limit, machineId), ct);
+        var result = await sender.Send(new GetRecentTasksQuery(page, pageSize, machineId), ct);
         return Ok(result.Value);
     }
 
