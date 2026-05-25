@@ -57,6 +57,7 @@ interface Props {
   manageMode: boolean;
   onSave: (newData: CanvasData) => void;
   onAssigned?: (hostname: string, roomName: string) => void;
+  globalPlacedIds?: Set<string>;
 }
 
 interface PendingAssign {
@@ -67,7 +68,7 @@ interface PendingAssign {
 }
 
 // ── CanvasBoard ───────────────────────────────────────────────────────────────
-export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAssigned }: Props) {
+export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAssigned, globalPlacedIds }: Props) {
   const token = useAuthStore((s) => s.token);
   const qc    = useQueryClient();
 
@@ -106,11 +107,12 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
   const stripPrefix = (id: string | null | undefined) =>
     id?.replace(/^pending(-out)?:/, '') ?? null;
 
-  const placedMachineIds = new Set(
-    rooms.flatMap((r) =>
+  const placedMachineIds = new Set([
+    ...rooms.flatMap((r) =>
       r.slots.map((s) => stripPrefix(s.machineId)).filter(Boolean) as string[]
-    )
-  );
+    ),
+    ...(globalPlacedIds ?? []),
+  ]);
 
   // ── Zoom / pan ──────────────────────────────────────────────────────────────
   const onWheel = useCallback((e: React.WheelEvent) => {

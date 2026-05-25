@@ -70,7 +70,26 @@ export function MachinesPage() {
     }
   }
 
-  // ── #1 Overlay pending assign tasks onto canvas data ─────────────────────────
+  // ── #1 Collect machineIds placed in every layout except the current one ──────
+  // Used by CanvasBoard to exclude cross-floor assigned machines from the pool.
+  const globalPlacedIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const layout of layouts) {
+      if (layout.id === selectedLayout?.id) continue;
+      try {
+        const parsed = JSON.parse(layout.layoutJson) as { rooms?: Array<{ slots?: Array<{ machineId?: string | null }> }> };
+        for (const room of parsed.rooms ?? []) {
+          for (const slot of room.slots ?? []) {
+            const id = slot.machineId?.replace(/^pending(-out)?:/, '') ?? null;
+            if (id) ids.add(id);
+          }
+        }
+      } catch { /* skip malformed */ }
+    }
+    return ids;
+  }, [layouts, selectedLayout?.id]);
+
+  // ── #2 Overlay pending assign tasks onto canvas data ─────────────────────────
   // When the page reloads, in-memory pending state is gone. Re-derive it from
   // actual pending tasks so slots stay locked and show the correct indicator.
   const canvasData: CanvasData = useMemo(() => {
@@ -209,6 +228,7 @@ export function MachinesPage() {
           manageMode={manageMode}
           onSave={handleSave}
           onAssigned={handleAssignToast}
+          globalPlacedIds={globalPlacedIds}
         />
       ) : null}
 
