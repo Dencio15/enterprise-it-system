@@ -1,0 +1,24 @@
+using EnterpriseIT.Application.Interfaces;
+using EnterpriseIT.Infrastructure.Repositories;
+using EnterpriseIT.Infrastructure.Services;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace EnterpriseIT.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services)
+    {
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IMachineRepository, MachineRepository>();
+        services.AddScoped<ITaskRepository, TaskRepository>();
+        services.AddScoped<IEmployeeRepository, EmployeeRepository>();
+        services.AddScoped<IInventoryRepository, InventoryRepository>();
+        services.AddScoped<ICanvasRepository, CanvasRepository>();
+        services.AddScoped<IMetricsRepository, MetricsRepository>();
+        services.AddScoped<IJwtTokenService, JwtTokenService>();
+        services.AddScoped<IPasswordHasher, PasswordHasher>();
+        services.AddScoped<IAuditService, AuditService>();
+        return services;
+    }
+}

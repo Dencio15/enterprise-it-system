@@ -1,0 +1,33 @@
+namespace EnterpriseIT.Domain.Entities;
+
+public class CanvasLayout
+{
+    public Guid Id { get; private set; }
+    public string Department { get; private set; } = default!;
+    public int Floor { get; private set; }
+    public string LayoutJson { get; private set; } = "{}";
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    private CanvasLayout() { }
+
+    public static CanvasLayout Create(string department, int floor)
+    {
+        return new CanvasLayout
+        {
+            Id = Guid.NewGuid(),
+            Department = department,
+            Floor = floor,
+            LayoutJson = "{\"rooms\":[]}",
+            UpdatedAt = DateTimeOffset.UtcNow
+        };
+    }
+
+    public void UpdateLayout(string layoutJson, DateTimeOffset clientUpdatedAt)
+    {
+        if (UpdatedAt != clientUpdatedAt)
+            throw new InvalidOperationException("Canvas layout has been modified by another user. Please refresh.");
+
+        LayoutJson = layoutJson;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+}

@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/apps/" />
+  <Folder Name="/apps/api/" />
+  <Folder Name="/apps/api/src/" />
+  <Folder Name="/apps/api/src/Api/">
+    <Project Path="apps/api/src/Api/EnterpriseIT.Api.csproj" />
+  </Folder>
+  <Folder Name="/apps/api/src/Application/">
+    <Project Path="apps/api/src/Application/EnterpriseIT.Application.csproj" />
+  </Folder>
+  <Folder Name="/apps/api/src/Domain/">
+    <Project Path="apps/api/src/Domain/EnterpriseIT.Domain.csproj" />
+  </Folder>
+  <Folder Name="/apps/api/src/Infrastructure/">
+    <Project Path="apps/api/src/Infrastructure/EnterpriseIT.Infrastructure.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,13 @@
+{
+  "name": "enterprise-it-system",
+  "private": true,
+  "scripts": {
+    "dev:ui": "pnpm --filter desktop-ui dev",
+    "dev:ui:vite": "pnpm --filter desktop-ui vite:dev",
+    "build:ui": "pnpm --filter desktop-ui build",
+    "test:ui": "pnpm --filter desktop-ui test"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  }
+}

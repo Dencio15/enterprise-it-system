@@ -1,0 +1,42 @@
+# Node / pnpm
+node_modules/
+dist/
+.pnpm-store/
+*.tsbuildinfo
+
+# Vite / frontend build
+apps/desktop-ui/dist/
+apps/desktop-ui/.vite/
+
+# Tauri build artifacts
+apps/desktop-ui/src-tauri/target/
+
+# .NET
+apps/api/src/**/bin/
+apps/api/src/**/obj/
+apps/api/src/**/*.user
+*.suo
+
+# Rust agent build
+apps/agent/target/
+
+# Secrets — never commit these
+.env
+apps/agent/config.toml
+
+# Keep the example
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/settings.json
+.vscode/*.code-workspace
+.idea/
+*.swp
+*~
+
+# Claude Code local settings
+.claude/settings.local.json
