@@ -1,5 +1,10 @@
 export type TaskStatus = 'Pending' | 'Running' | 'Completed' | 'Failed';
 
+export interface PagedTasksDto {
+  items: TaskDto[];
+  total: number;
+}
+
 export interface TaskDto {
   id: string;
   machineId: string;

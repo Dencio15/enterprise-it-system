@@ -21,7 +21,8 @@ export function DashboardPage() {
   const { data: machines = [] } = useMachines();
   const { data: employees = [] } = useEmployees();
   const { data: items = [] } = useInventory();
-  const { data: tasks = [] } = useTasks(10);
+  const { data: tasksData } = useTasks(1, 5);
+  const tasks = tasksData?.items ?? [];
   const liveStatus  = useMachineStore((s) => s.liveStatus);
   const liveMetrics = useMachineStore((s) => s.liveMetrics);
 

@@ -4,4 +4,4 @@ using MediatR;
 
 namespace EnterpriseIT.Application.Features.Tasks.GetRecent;
 
-public record GetRecentTasksQuery(int Limit = 20, Guid? MachineId = null) : IRequest<Result<IReadOnlyList<TaskDto>>>;
+public record GetRecentTasksQuery(int Page = 1, int PageSize = 10, Guid? MachineId = null) : IRequest<Result<PagedTasksDto>>;

@@ -25,6 +25,21 @@ public class TaskRepository(AppDbContext db) : ITaskRepository
             .Take(limit)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<AppTask>> GetPagedAsync(int page, int pageSize, Guid? machineId = null, CancellationToken ct = default)
+    {
+        IQueryable<AppTask> q = db.Tasks.Include(t => t.Machine);
+        if (machineId.HasValue) q = q.Where(t => t.MachineId == machineId.Value);
+        return await q.OrderByDescending(t => t.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+    }
+
+    public Task<int> GetCountAsync(Guid? machineId = null, CancellationToken ct = default) =>
+        machineId.HasValue
+            ? db.Tasks.CountAsync(t => t.MachineId == machineId.Value, ct)
+            : db.Tasks.CountAsync(ct);
+
     public Task<bool> HasPendingAssignTasksForLayoutAsync(Guid layoutId, CancellationToken ct = default) =>
         db.Tasks.AnyAsync(t =>
             t.Action == "assign" &&

@@ -14,7 +14,8 @@ export function MachineDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { data: machines = [] } = useMachines();
-  const { data: tasks = [], isLoading: tasksLoading } = useMachineTasks(id, 30);
+  const { data: tasksData, isLoading: tasksLoading } = useMachineTasks(id, 1, 30);
+  const tasks = tasksData?.items ?? [];
   const liveMetrics = useMachineStore((s) => id ? s.liveMetrics[id] : undefined);
   const liveStatus  = useMachineStore((s) => id ? s.liveStatus[id] : undefined);
 

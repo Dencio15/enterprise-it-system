@@ -5,3 +5,5 @@ export interface User {
   isActive: boolean;
   createdAt: string;
 }
+
+export type UserDto = User;
