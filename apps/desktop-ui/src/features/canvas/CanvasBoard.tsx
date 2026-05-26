@@ -9,6 +9,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import type { CanvasData, CanvasDecoration, CanvasRoom, CanvasSlot, Machine, MachineStatus } from '@enterprise-it/shared';
 import { useMachineStore } from '@/store/machineStore';
+import { useMachineSubscription } from '@/features/machines/useMachineSubscription';
 import { useAuthStore } from '@/store/authStore';
 import { AssignDialog } from './AssignDialog';
 import { UnassignDialog } from './UnassignDialog';
