@@ -4,6 +4,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import type { Machine, MachineStatus } from '@enterprise-it/shared';
 import { useMachineStore } from '@/store/machineStore';
+import { useMachineSubscription } from '@/features/machines/useMachineSubscription';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 
 interface Props {
@@ -105,6 +106,7 @@ export function MachinePool({ machines, placedMachineIds, manageMode }: Props) {
 }
 
 function PoolCard({ machine, draggable }: { machine: Machine; draggable: boolean }) {
+  useMachineSubscription(machine.id);
   const liveMetrics = useMachineStore((s) => s.liveMetrics[machine.id]);
   const liveStatus  = useMachineStore((s) => s.liveStatus[machine.id]);
   const status = (liveStatus ?? machine.status) as MachineStatus;

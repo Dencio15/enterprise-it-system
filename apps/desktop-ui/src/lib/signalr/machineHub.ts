@@ -9,7 +9,7 @@ import { API_BASE } from '@/lib/api-client';
 
 export function useMachineHub() {
   const token = useAuthStore((s) => s.token);
-  const { setMachineStatus, setMachineMetrics } = useMachineStore();
+  const { setMachineStatus, setMachineMetrics, setHubConnection } = useMachineStore();
   const qc = useQueryClient();
   const connectionRef = useRef<ReturnType<HubConnectionBuilder['build']> | null>(null);
 
@@ -40,12 +40,15 @@ export function useMachineHub() {
       qc.invalidateQueries({ queryKey: ['canvas'] });
     });
 
-    connection.start().catch(console.error);
+    connection.start()
+      .then(() => setHubConnection(connection))
+      .catch(console.error);
 
     return () => {
+      setHubConnection(null);
       if (connection.state !== HubConnectionState.Disconnected) {
         connection.stop();
       }
     };
-  }, [token, setMachineStatus, setMachineMetrics, qc]);
+  }, [token, setMachineStatus, setMachineMetrics, setHubConnection, qc]);
 }

@@ -9,6 +9,6 @@ public record RegisterMachineCommand(
     string Hostname,
     string? Os,
     string? Cpu,
-    int? RamMb,
+    int? Ram,
     string? Ip
 ) : IRequest<Result<RegisterMachineResponse>>;

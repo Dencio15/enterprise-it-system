@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Machine Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Syne:wght@500;600&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #111318;
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 20px;
+  }
+
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    color: #475569;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    margin-bottom: 24px;
+  }
+
+  .controls { display: flex; gap: 8px; justify-content: center; margin-bottom: 28px; flex-wrap: wrap; }
+  .ctrl-btn {
+    font-family: 'Syne', sans-serif; font-size: 12px; font-weight: 500;
+    padding: 5px 16px; border-radius: 20px; border: 1.5px solid #2d3038;
+    background: #1a1c22; color: #64748b;
+    cursor: pointer; transition: all .15s; letter-spacing: .02em;
+  }
+  .ctrl-btn:hover { background: #21242c; color: #94a3b8; }
+  .ctrl-btn.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+
+  .stage { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; }
+
+  .monitor-wrap { display: flex; flex-direction: column; align-items: center; position: relative; cursor: pointer; }
+  .monitor-wrap:hover .bezel { border-color: #4a5060; }
+
+  .bezel {
+    width: 130px; height: 96px;
+    background: linear-gradient(160deg, #2a2d35 0%, #1a1c22 60%, #141518 100%);
+    border-radius: 8px;
+    border: 2px solid #3a3d47;
+    padding: 6px;
+    position: relative;
+    box-shadow: 0 2px 10px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05);
+    transition: border-color .2s;
+  }
+  .bezel::before {
+    content: ''; position: absolute; top: 4px; left: 4px; right: 4px; height: 1px;
+    background: rgba(255,255,255,.06); border-radius: 3px; pointer-events: none;
+  }
+
+  .screen {
+    width: 100%; height: 100%; border-radius: 4px; overflow: hidden; position: relative;
+    transition: background .4s;
+  }
+  .screen.online  { background: #f0f4f8; }
+  .screen.offline { background: #090a0d; }
+
+  .screen-inner {
+    width: 100%; height: 100%; display: flex; flex-direction: column;
+    justify-content: center; padding: 8px 9px; gap: 7px;
+  }
+
+  .offline-state {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    height: 100%; gap: 6px;
+  }
+  .offline-label {
+    font-family: 'IBM Plex Mono', monospace; font-size: 8.5px; letter-spacing: .14em;
+    color: #2a2d35; text-transform: uppercase;
+  }
+  .scanlines {
+    position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,.09) 2px, rgba(0,0,0,.09) 4px);
+    border-radius: 4px;
+  }
+
+  .metric-block { display: flex; flex-direction: column; gap: 2.5px; }
+  .metric-labels { display: flex; justify-content: space-between; align-items: center; }
+  .metric-name { font-family: 'IBM Plex Mono', monospace; font-size: 8px; color: #64748b; line-height: 1; }
+  .metric-val  { font-family: 'IBM Plex Mono', monospace; font-size: 8px; font-weight: 500; line-height: 1; }
+  .bar-track { height: 4px; border-radius: 2px; background: #dde3ec; overflow: hidden; }
+  .bar-fill  { height: 100%; border-radius: 2px; transition: width .6s ease; }
+
+  .pending-badge {
+    font-family: 'IBM Plex Mono', monospace; font-size: 7px; letter-spacing: .06em;
+    text-align: center; padding: 2px 6px; border-radius: 3px;
+    background: #fef3c7; color: #92400e; align-self: center; margin-top: 1px;
+  }
+
+  .power-led {
+    position: absolute; bottom: 4px; right: 5px; width: 4px; height: 4px; border-radius: 50%;
+  }
+  .power-led.online  { background: #22c55e; box-shadow: 0 0 5px rgba(34,197,94,.8); animation: ledpulse 2.5s infinite; }
+  .power-led.offline { background: #252830; }
+  @keyframes ledpulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+
+  /* Tooltip */
+  .tooltip {
+    position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 10px);
+    background: #1a1c22; border: 1px solid #32353f; border-radius: 10px;
+    padding: 11px 13px; width: 200px; z-index: 99;
+    box-shadow: 0 8px 28px rgba(0,0,0,.55);
+    opacity: 0; pointer-events: none; transition: opacity .18s;
+  }
+  .monitor-wrap:hover .tooltip { opacity: 1; pointer-events: auto; }
+
+  .tt-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 9px; gap: 6px; }
+  .tt-name { font-family: 'Syne', sans-serif; font-size: 12px; font-weight: 600; color: #f1f5f9; word-break: break-all; }
+  .tt-ip   { font-size: 10px; color: #64748b; margin-top: 1px; font-family: 'IBM Plex Mono', monospace; }
+
+  .tt-badge {
+    font-size: 9px; padding: 2px 7px; border-radius: 20px; font-family: 'IBM Plex Mono', monospace;
+    display: flex; align-items: center; gap: 3px; flex-shrink: 0; white-space: nowrap;
+  }
+  .tt-badge.online  { background: rgba(34,197,94,.13);  color: #4ade80; }
+  .tt-badge.offline { background: rgba(100,116,139,.13); color: #94a3b8; }
+  .tt-badge.pending { background: rgba(245,158,11,.13);  color: #fbbf24; }
+  .tt-badge .dot { width: 4px; height: 4px; border-radius: 50%; background: currentColor; display: inline-block; }
+
+  .tt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 9px; }
+  .tt-metric { background: #21242c; border-radius: 5px; padding: 5px 7px; display: flex; flex-direction: column; gap: 1px; }
+  .tt-metric-label { font-size: 9px;  color: #64748b; font-family: 'IBM Plex Mono', monospace; }
+  .tt-metric-val   { font-size: 10px; color: #cbd5e1; font-family: 'IBM Plex Mono', monospace; font-weight: 500; }
+
+  .tt-footer { border-top: 1px solid #272a32; padding-top: 7px; margin-top: 2px; }
+  .tt-os { font-size: 9.5px; color: #475569; font-family: 'IBM Plex Mono', monospace; margin-top: 2px; }
+
+  .tt-btn {
+    display: block; width: 100%; margin-top: 8px; padding: 6px; border-radius: 6px;
+    background: #2563eb; color: #fff; font-size: 11px; text-align: center;
+    font-family: 'Syne', sans-serif; font-weight: 500; letter-spacing: .02em;
+    border: none; cursor: pointer; transition: background .15s;
+  }
+  .tt-btn:hover { background: #3b82f6; }
+
+  .tooltip-arrow {
+    position: absolute; left: 50%; transform: translateX(-50%); top: 100%;
+    border: 5px solid transparent; border-top-color: #32353f;
+  }
+</style>
+</head>
+<body>
+
+<h1>Canvas Monitor</h1>
+
+<div class="controls">
+  <button class="ctrl-btn active" onclick="setFilter('all')">All</button>
+  <button class="ctrl-btn" onclick="setFilter('online')">Online</button>
+  <button class="ctrl-btn" onclick="setFilter('offline')">Offline</button>
+  <button class="ctrl-btn" onclick="setFilter('pending')">Pending</button>
+</div>
+
+<div class="stage" id="stage"></div>
+
+<script>
+const machines = [
+  { hostname:'DESK-ALPHA-01',  ip:'192.168.1.101', status:'Online',  cpu:42,   ram:61,   disk:'234 GB',  netUp:'12 kb/s',  netDown:'88 kb/s',   employee:'J. Santos',    os:'Windows 11 Pro',   cpuModel:'Intel i7-12700'    },
+  { hostname:'DESK-BRAVO-02',  ip:'192.168.1.102', status:'Offline', cpu:null, ram:null, disk:null,      netUp:null,       netDown:null,         employee:'M. Reyes',     os:'Windows 11 Pro',   cpuModel:'AMD Ryzen 5 5600'  },
+  { hostname:'DEV-CHARLIE-03', ip:'192.168.1.103', status:'Online',  cpu:78,   ram:83,   disk:'512 GB',  netUp:'45 kb/s',  netDown:'210 kb/s',   employee:'R. Cruz',      os:'Ubuntu 22.04 LTS', cpuModel:'AMD Ryzen 9 5900X' },
+  { hostname:'WRK-DELTA-04',   ip:'192.168.1.104', status:'Pending', cpu:null, ram:null, disk:null,      netUp:null,       netDown:null,         employee:'Unassigned',   os:'Windows 10 Pro',   cpuModel:'Intel i5-10400'    },
+  { hostname:'DESK-ECHO-05',   ip:'192.168.1.105', status:'Online',  cpu:21,   ram:38,   disk:'128 GB',  netUp:'3 kb/s',   netDown:'22 kb/s',    employee:'A. Dela Cruz', os:'Windows 11 Home',  cpuModel:'Intel i5-12400'    },
+  { hostname:'SRV-FOXT-06',    ip:'192.168.1.110', status:'Online',  cpu:91,   ram:94,   disk:'1.2 TB',  netUp:'320 kb/s', netDown:'540 kb/s',   employee:'IT Dept',      os:'Ubuntu 20.04 LTS', cpuModel:'Xeon E-2288G'      },
+];
+
+let filter = 'all';
+
+function cpuColor(v) { return v > 80 ? '#f87171' : v > 60 ? '#fbbf24' : '#4ade80'; }
+function ramColor(v) { return v > 80 ? '#f87171' : v > 60 ? '#fbbf24' : '#60a5fa'; }
+
+function buildMonitor(m) {
+  const online  = m.status === 'Online';
+  const offline = m.status === 'Offline';
+  const pending = m.status === 'Pending';
+  const cc = m.cpu != null ? cpuColor(m.cpu) : '#475569';
+  const rc = m.ram != null ? ramColor(m.ram) : '#475569';
+
+  const screenContent = offline ? `
+    <div class="offline-state">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#272a32" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="3" width="20" height="14" rx="2"/>
+        <line x1="8" y1="21" x2="16" y2="21"/>
+        <line x1="12" y1="17" x2="12" y2="21"/>
+        <line x1="2" y1="2" x2="22" y2="22"/>
+      </svg>
+      <span class="offline-label">Offline</span>
+    </div>
+  ` : `
+    <div class="metric-block">
+      <div class="metric-labels">
+        <span class="metric-name">CPU</span>
+        <span class="metric-val" style="color:${cc}">${m.cpu != null ? m.cpu + '%' : '—'}</span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" style="width:${m.cpu ?? 0}%;background:${cc}"></div></div>
+    </div>
+    <div class="metric-block">
+      <div class="metric-labels">
+        <span class="metric-name">RAM</span>
+        <span class="metric-val" style="color:${rc}">${m.ram != null ? m.ram + '%' : '—'}</span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" style="width:${m.ram ?? 0}%;background:${rc}"></div></div>
+    </div>
+    ${pending ? '<span class="pending-badge">⏳ Pending</span>' : ''}
+  `;
+
+  const ttStatus = online ? 'online' : offline ? 'offline' : 'pending';
+  const mr = (label, val) => `
+    <div class="tt-metric">
+      <span class="tt-metric-label">${label}</span>
+      <span class="tt-metric-val">${val ?? '—'}</span>
+    </div>`;
+
+  return `
+  <div class="monitor-wrap" data-status="${m.status.toLowerCase()}">
+    <div style="position:relative">
+      <div class="tooltip">
+        <div class="tt-header">
+          <div>
+            <div class="tt-name">${m.hostname}</div>
+            <div class="tt-ip">${m.ip}</div>
+          </div>
+          <span class="tt-badge ${ttStatus}"><span class="dot"></span>${m.status}</span>
+        </div>
+        <div class="tt-grid">
+          ${mr('CPU',      m.cpu  != null ? m.cpu  + '%' : null)}
+          ${mr('RAM',      m.ram  != null ? m.ram  + '%' : null)}
+          ${mr('Disk',     m.disk)}
+          ${mr('Upload',   m.netUp)}
+          ${mr('Download', m.netDown)}
+          ${mr('Employee', m.employee)}
+        </div>
+        ${m.os || m.cpuModel ? `
+          <div class="tt-footer">
+            ${m.os       ? `<div class="tt-os">${m.os}</div>`       : ''}
+            ${m.cpuModel ? `<div class="tt-os">${m.cpuModel}</div>` : ''}
+          </div>` : ''}
+        <button class="tt-btn">Manage Machine →</button>
+        <div class="tooltip-arrow"></div>
+      </div>
+      <div class="bezel">
+        <div class="power-led ${online ? 'online' : 'offline'}"></div>
+        <div class="screen ${online ? 'online' : 'offline'}">
+          <div class="screen-inner">${screenContent}</div>
+          ${offline ? '<div class="scanlines"></div>' : ''}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function render() {
+  const stage = document.getElementById('stage');
+  const list = filter === 'all' ? machines : machines.filter(m => m.status.toLowerCase() === filter);
+  stage.innerHTML = list.map(buildMonitor).join('');
+}
+
+function setFilter(f) {
+  filter = f;
+  document.querySelectorAll('.ctrl-btn').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('onclick').includes(`'${f}'`));
+  });
+  render();
+}
+
+render();
+
+setInterval(() => {
+  machines.forEach(m => {
+    if (m.status === 'Online') {
+      m.cpu = Math.max(5,  Math.min(98, (m.cpu + (Math.random() - .5) * 10) | 0));
+      m.ram = Math.max(10, Math.min(98, (m.ram + (Math.random() - .5) * 6)  | 0));
+    }
+  });
+  if (filter === 'all' || filter === 'online') render();
+}, 2500);
+</script>
+</body>
+</html>

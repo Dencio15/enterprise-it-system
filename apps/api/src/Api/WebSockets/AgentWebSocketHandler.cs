@@ -150,7 +150,7 @@ public class AgentWebSocketHandler(
 
         await machineHub.Clients.Group($"machine-{machineId}").SendAsync(
             "MetricsUpdated",
-            new { machineId, msg.CpuPct, msg.RamPct, msg.DiskGb, msg.NetUp, msg.NetDown });
+            new { machineId, cpuPct = msg.CpuPct, ramPct = msg.RamPct, diskGb = msg.DiskGb, netUp = msg.NetUp, netDown = msg.NetDown });
     }
 
     private async Task RecordTaskResultAsync(Guid machineId, AgentMessage msg)
