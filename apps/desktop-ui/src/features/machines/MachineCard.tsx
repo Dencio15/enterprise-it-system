@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Machine, MachineStatus } from '@enterprise-it/shared';
 import { useMachineStore } from '@/store/machineStore';
 import { useDispatchTask } from './useDispatchTask';
+import { useMachineSubscription } from './useMachineSubscription';
 import { Cpu, HardDrive, MemoryStick, Wifi, ChevronDown, Power, RefreshCw, Loader2 } from 'lucide-react';
 
 const statusConfig: Record<MachineStatus, { label: string; dot: string; text: string }> = {
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export function MachineCard({ machine }: Props) {
+  useMachineSubscription(machine.id);
   const liveStatus = useMachineStore((s) => s.liveStatus[machine.id]);
   const metrics    = useMachineStore((s) => s.liveMetrics[machine.id]);
   const [menuOpen, setMenuOpen] = useState(false);

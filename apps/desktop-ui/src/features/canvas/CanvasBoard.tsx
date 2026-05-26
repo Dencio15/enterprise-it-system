@@ -486,7 +486,7 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
         {/* Canvas */}
         <div
           ref={boardRef}
-          className="flex-1 relative overflow-hidden select-none"
+          className="relative flex-1 overflow-hidden select-none"
           style={{
             backgroundColor: '#070d1a',
             backgroundImage: manageMode
@@ -568,11 +568,11 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
             </div>
           )}
 
-          <div className="absolute bottom-4 left-4 flex items-center bg-slate-800/90 border border-slate-700/50 rounded-lg overflow-hidden text-xs backdrop-blur-sm">
-            <button onClick={() => setScale((s) => Math.min(3, s + 0.1))} className="px-3 py-2 hover:bg-slate-700/50 text-slate-400 transition-colors">+</button>
+          <div className="absolute flex items-center overflow-hidden text-xs border rounded-lg bottom-4 left-4 bg-slate-800/90 border-slate-700/50 backdrop-blur-sm">
+            <button onClick={() => setScale((s) => Math.min(3, s + 0.1))} className="px-3 py-2 transition-colors hover:bg-slate-700/50 text-slate-400">+</button>
             <span className="text-slate-500 px-2 min-w-[3rem] text-center">{Math.round(scale * 100)}%</span>
-            <button onClick={() => setScale((s) => Math.max(0.25, s - 0.1))} className="px-3 py-2 hover:bg-slate-700/50 text-slate-400 transition-colors">−</button>
-            <button onClick={() => { setScale(1); setPan({ x: 0, y: 0 }); }} className="px-3 py-2 hover:bg-slate-700/50 text-slate-400 border-l border-slate-700/50 transition-colors">Reset</button>
+            <button onClick={() => setScale((s) => Math.max(0.25, s - 0.1))} className="px-3 py-2 transition-colors hover:bg-slate-700/50 text-slate-400">−</button>
+            <button onClick={() => { setScale(1); setPan({ x: 0, y: 0 }); }} className="px-3 py-2 transition-colors border-l hover:bg-slate-700/50 text-slate-400 border-slate-700/50">Reset</button>
           </div>
         </div>
 
@@ -582,7 +582,7 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
 
       <DragOverlay dropAnimation={null}>
         {activeMachine && (
-          <div className="flex items-center gap-2 px-3 py-2 bg-slate-800 border border-blue-500 rounded-lg text-xs text-slate-200 shadow-2xl opacity-90 pointer-events-none">
+          <div className="flex items-center gap-2 px-3 py-2 text-xs border border-blue-500 rounded-lg shadow-2xl pointer-events-none bg-slate-800 text-slate-200 opacity-90">
             <Monitor size={13} className="text-blue-400" />
             {activeMachine.hostname}
           </div>
@@ -655,7 +655,7 @@ function DecorationBox({ dec, manageMode, onDrag, onDelete, onResizeStart, onRot
       {/* Visual fill */}
       {isPillar ? (
         <div
-          className="w-full h-full rounded flex items-center justify-center"
+          className="flex items-center justify-center w-full h-full rounded"
           style={{ backgroundColor: dec.color ?? '#334155', border: '1px solid rgba(148,163,184,0.2)', cursor: manageMode ? 'grab' : 'default' }}
         >
           <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: 'rgba(0,0,0,0.25)', border: '1px solid rgba(148,163,184,0.15)' }} />
@@ -675,16 +675,16 @@ function DecorationBox({ dec, manageMode, onDrag, onDelete, onResizeStart, onRot
       {manageMode && (
         <>
           {/* Hover selection ring */}
-          <div className="absolute inset-0 rounded border border-blue-400/40 opacity-0 group-hover:opacity-100 pointer-events-none" />
+          <div className="absolute inset-0 border rounded opacity-0 pointer-events-none border-blue-400/40 group-hover:opacity-100" />
 
           {/* Rotation handle — sits above the element in local space */}
           <div
-            className="absolute left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 flex flex-col items-center z-20"
+            className="absolute z-20 flex flex-col items-center -translate-x-1/2 opacity-0 left-1/2 group-hover:opacity-100"
             style={{ top: -28, pointerEvents: 'auto' }}
             onMouseDown={(e) => { e.stopPropagation(); onRotateStart(e); }}
           >
             <div
-              className="w-5 h-5 rounded-full bg-blue-600/80 border border-blue-300/60 flex items-center justify-center hover:bg-blue-500 transition-colors"
+              className="flex items-center justify-center w-5 h-5 transition-colors border rounded-full bg-blue-600/80 border-blue-300/60 hover:bg-blue-500"
               style={{ cursor: 'crosshair' }}
             >
               <RotateCw size={9} className="text-white" />
@@ -706,7 +706,7 @@ function DecorationBox({ dec, manageMode, onDrag, onDelete, onResizeStart, onRot
           <button
             onMouseDown={(e) => e.stopPropagation()}
             onClick={onDelete}
-            className="absolute -top-2 -right-2 opacity-0 group-hover:opacity-100 w-4 h-4 bg-red-600 hover:bg-red-500 rounded-full flex items-center justify-center transition-opacity z-30"
+            className="absolute z-30 flex items-center justify-center w-4 h-4 transition-opacity bg-red-600 rounded-full opacity-0 -top-2 -right-2 group-hover:opacity-100 hover:bg-red-500"
           >
             <Trash2 size={7} className="text-white" />
           </button>
@@ -749,7 +749,7 @@ function TableBox({
   return (
     <div
       style={{ position: 'absolute', left: room.x, top: room.y, width: room.width, height: room.height }}
-      className="rounded-xl overflow-visible"
+      className="overflow-visible rounded-xl"
     >
       {/* Background */}
       <div style={{ backgroundColor: room.color, borderRadius: '0.75rem', inset: 0, position: 'absolute', opacity: 0.3 }} />
@@ -768,7 +768,7 @@ function TableBox({
             onChange={(e) => setNameVal(e.target.value)}
             onBlur={commitRename}
             onKeyDown={(e) => { if (e.key === 'Enter') commitRename(); if (e.key === 'Escape') { setEditing(false); setNameVal(room.name); } }}
-            className="flex-1 bg-transparent text-xs text-slate-100 outline-none border-b border-blue-400"
+            className="flex-1 text-xs bg-transparent border-b border-blue-400 outline-none text-slate-100"
             onMouseDown={(e) => e.stopPropagation()}
           />
         ) : (
@@ -825,6 +825,7 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
   manageMode: boolean; hasError: boolean; onDelete: () => void;
 }) {
   const navigate    = useNavigate();
+  useMachineSubscription(machine?.id);
   const liveMetrics = useMachineStore((s) => machine ? s.liveMetrics[machine.id] : undefined);
   const liveStatus  = useMachineStore((s) => machine ? s.liveStatus[machine.id] : undefined);
   const status      = (liveStatus ?? machine?.status) as MachineStatus | undefined;
@@ -855,7 +856,7 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
         className={`rounded-lg border-2 border-dashed transition-all flex flex-col items-center justify-center gap-1 group
           ${isOver ? 'border-blue-400 bg-blue-500/10 scale-105' : 'border-slate-700/60 bg-slate-900/30 hover:border-slate-600'}`}
       >
-        <div className="w-6 h-6 rounded border border-dashed border-slate-600 flex items-center justify-center">
+        <div className="flex items-center justify-center w-6 h-6 border border-dashed rounded border-slate-600">
           <Plus size={10} className="text-slate-600" />
         </div>
         <span className="text-[9px] text-slate-700">Empty</span>
@@ -867,7 +868,7 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
         {manageMode && (
           <button
             onClick={onDelete}
-            className="absolute -top-2 -right-2 opacity-0 group-hover:opacity-100 w-4 h-4 bg-red-600 rounded-full flex items-center justify-center transition-opacity z-10"
+            className="absolute z-10 flex items-center justify-center w-4 h-4 transition-opacity bg-red-600 rounded-full opacity-0 -top-2 -right-2 group-hover:opacity-100"
           >
             <Trash2 size={7} className="text-white" />
           </button>
@@ -885,7 +886,7 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
         <div
           ref={setNodeRef}
           style={{ position: 'absolute', left: slot.x, top: slot.y, width: SLOT_W, height: SLOT_H }}
-          className="group cursor-default"
+          className="cursor-default group"
         >
           {/* Monitor bezel — drag handle in manage mode */}
           <div
@@ -910,7 +911,7 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
                   <span className="text-[7px] font-mono" style={{ color: cpuColor }}>{cpu != null ? `${cpu}%` : '—'}</span>
                 </div>
                 <div className="h-[3px] bg-slate-800 rounded-full overflow-hidden">
-                  <div className="h-full rounded-full transition-all" style={{ width: `${cpu ?? 0}%`, backgroundColor: cpuColor }} />
+                  <div className="h-full transition-all rounded-full" style={{ width: `${cpu ?? 0}%`, backgroundColor: cpuColor }} />
                 </div>
               </div>
               <div className="space-y-px">
@@ -919,7 +920,7 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
                   <span className="text-[7px] font-mono" style={{ color: ramColor }}>{ram != null ? `${ram}%` : '—'}</span>
                 </div>
                 <div className="h-[3px] bg-slate-800 rounded-full overflow-hidden">
-                  <div className="h-full rounded-full transition-all" style={{ width: `${ram ?? 0}%`, backgroundColor: ramColor }} />
+                  <div className="h-full transition-all rounded-full" style={{ width: `${ram ?? 0}%`, backgroundColor: ramColor }} />
                 </div>
               </div>
               {isPending    && <span className="text-[7px] text-amber-400 text-center leading-none mt-0.5">⏳ Pending</span>}
@@ -944,7 +945,7 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
         <div className="space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="font-semibold text-slate-100 text-sm">{machine.hostname}</p>
+              <p className="text-sm font-semibold text-slate-100">{machine.hostname}</p>
               <p className="text-xs text-slate-500 mt-0.5">{machine.ipAddress ?? machine.macAddress}</p>
             </div>
             <span className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded-full shrink-0 ${

@@ -34,7 +34,7 @@ public class RegisterMachineCommandHandler(
         var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
         var machine = Machine.Register(
             request.Hostname, request.Mac, request.Ip,
-            request.Os, request.Cpu, request.RamMb, token);
+            request.Os, request.Cpu, request.Ram, token);
 
         await machineRepository.AddAsync(machine, ct);
         await machineRepository.SaveChangesAsync(ct);
