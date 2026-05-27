@@ -66,11 +66,13 @@ builder.Services.AddSingleton<IAgentConnectionManager>(sp => sp.GetRequiredServi
 builder.Services.AddSingleton<EnterpriseIT.Application.Interfaces.IAgentNotifier>(sp => sp.GetRequiredService<AgentConnectionManager>());
 builder.Services.AddTransient<AgentWebSocketHandler>();
 
-// CORS for Tauri dev
+// CORS — allow configured origins (Tauri) + any chrome-extension:// origin
 var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
-        policy.WithOrigins(corsOrigins)
+        policy.SetIsOriginAllowed(origin =>
+                  corsOrigins.Contains(origin) ||
+                  origin.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase))
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials()));

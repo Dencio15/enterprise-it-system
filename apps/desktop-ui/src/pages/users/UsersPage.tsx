@@ -9,6 +9,10 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
   AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
 import type { UserDto } from '@enterprise-it/shared';
 
 export function UsersPage() {
@@ -24,91 +28,88 @@ export function UsersPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold text-slate-100">Users</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{users.length} account{users.length !== 1 ? 's' : ''}</p>
+          <h1 className="text-lg font-semibold">Users</h1>
+          <p className="text-sm text-[hsl(var(--muted-foreground))] mt-0.5">
+            {users.length} account{users.length !== 1 ? 's' : ''}
+          </p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => refetch()}
-            disabled={isFetching}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 bg-surface-raised border border-slate-700/50 hover:border-slate-600 rounded-lg transition-colors disabled:opacity-50"
-          >
-            <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} />
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+            <RefreshCw size={13} className={isFetching ? 'animate-spin' : ''} />
             Refresh
-          </button>
-          <button
-            onClick={() => setShowCreate(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"
-          >
+          </Button>
+          <Button size="sm" onClick={() => setShowCreate(true)}>
             <Plus size={13} />
             New User
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Table */}
       {isLoading ? (
-        <div className="flex items-center justify-center py-20 text-slate-500">
+        <div className="flex items-center justify-center py-20 text-[hsl(var(--muted-foreground))]">
           <RefreshCw size={18} className="animate-spin mr-2" /> Loading…
         </div>
       ) : users.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-slate-500">
-          <Users size={32} className="text-slate-700" />
+        <div className="flex flex-col items-center justify-center py-20 gap-2 text-[hsl(var(--muted-foreground))]">
+          <Users size={32} className="opacity-20" />
           <p className="text-sm">No users yet.</p>
         </div>
       ) : (
-        <div className="bg-surface-raised border border-slate-700/50 rounded-xl overflow-hidden">
+        <div className="rounded-[var(--radius)] border border-[hsl(var(--border))] overflow-hidden">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-700/50">
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Username</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Email</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Status</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Created</th>
+              <tr className="border-b border-[hsl(var(--border))] bg-[hsl(var(--muted))]/30">
+                <th className="text-left px-4 py-3 text-xs font-semibold text-[hsl(var(--muted-foreground))] uppercase tracking-wider">Username</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-[hsl(var(--muted-foreground))] uppercase tracking-wider">Email</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-[hsl(var(--muted-foreground))] uppercase tracking-wider">Status</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-[hsl(var(--muted-foreground))] uppercase tracking-wider">Created</th>
                 <th className="px-4 py-3" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-700/30">
+            <tbody className="divide-y divide-[hsl(var(--border))]/50">
               {users.map((u) => (
-                <tr key={u.id} className="hover:bg-slate-800/30 transition-colors">
+                <tr key={u.id} className="hover:bg-[hsl(var(--accent))]/40 transition-colors">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <span className="text-slate-200 font-medium">{u.username}</span>
+                      <span className="font-medium">{u.username}</span>
                       {u.id === currentUserId && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded border bg-blue-900/40 text-blue-400 border-blue-700/40">you</span>
+                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0">you</Badge>
                       )}
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-slate-400 text-xs">{u.email}</td>
+                  <td className="px-4 py-3 text-[hsl(var(--muted-foreground))] text-xs">{u.email}</td>
                   <td className="px-4 py-3">
                     {u.isActive ? (
                       <span className="flex items-center gap-1.5 text-xs text-emerald-400">
                         <ShieldCheck size={12} /> Active
                       </span>
                     ) : (
-                      <span className="text-xs text-slate-500">Deactivated</span>
+                      <span className="text-xs text-[hsl(var(--muted-foreground))]/50">Deactivated</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-500">
+                  <td className="px-4 py-3 text-xs text-[hsl(var(--muted-foreground))]">
                     {new Date(u.createdAt).toLocaleDateString()}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
-                      <button
-                        onClick={() => setPasswordTarget(u)}
+                      <Button
+                        variant="ghost" size="sm"
+                        className="h-7 w-7 p-0"
                         title="Change password"
-                        className="p-1.5 text-slate-500 hover:text-blue-400 hover:bg-blue-900/20 rounded-lg transition-colors"
+                        onClick={() => setPasswordTarget(u)}
                       >
                         <KeyRound size={13} />
-                      </button>
+                      </Button>
                       {u.id !== currentUserId && u.isActive && (
-                        <button
-                          onClick={() => setDeactivateTarget(u)}
+                        <Button
+                          variant="ghost" size="sm"
+                          className="h-7 w-7 p-0 text-red-400 hover:text-red-400 hover:bg-red-500/10"
                           title="Deactivate user"
-                          className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-red-900/20 rounded-lg transition-colors"
+                          onClick={() => setDeactivateTarget(u)}
                         >
                           <UserX size={13} />
-                        </button>
+                        </Button>
                       )}
                     </div>
                   </td>
@@ -120,16 +121,12 @@ export function UsersPage() {
       )}
 
       {/* Create user dialog */}
-      {showCreate && (
-        <CreateUserDialog onClose={() => setShowCreate(false)} />
-      )}
+      {showCreate && <CreateUserDialog onClose={() => setShowCreate(false)} />}
 
       {/* Change password dialog */}
-      {passwordTarget && (
-        <ChangePasswordDialog user={passwordTarget} onClose={() => setPasswordTarget(null)} />
-      )}
+      {passwordTarget && <ChangePasswordDialog user={passwordTarget} onClose={() => setPasswordTarget(null)} />}
 
-      {/* Deactivate confirm dialog */}
+      {/* Deactivate confirm */}
       <AlertDialog open={!!deactivateTarget} onOpenChange={(open) => { if (!open) setDeactivateTarget(null); }}>
         <DeactivateAlert user={deactivateTarget} onClose={() => setDeactivateTarget(null)} />
       </AlertDialog>
@@ -137,7 +134,7 @@ export function UsersPage() {
   );
 }
 
-// ── Create user dialog ─────────────────────────────────────────────────────────
+// ── Create user dialog ────────────────────────────────────────────────────────
 function CreateUserDialog({ onClose }: { onClose: () => void }) {
   const create = useCreateUser();
   const [username, setUsername] = useState('');
@@ -163,40 +160,52 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
           <DialogTitle>New User</DialogTitle>
           <DialogDescription>Create a new login account.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <label className="text-xs text-slate-400">Username</label>
-            <input autoFocus value={username} onChange={(e) => setUsername(e.target.value)}
-              className="input-base w-full text-xs" placeholder="e.g. jsmith" />
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="cu-username">Username</Label>
+            <Input
+              id="cu-username"
+              autoFocus
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="e.g. jsmith"
+            />
           </div>
-          <div className="space-y-1.5">
-            <label className="text-xs text-slate-400">Email</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-              className="input-base w-full text-xs" placeholder="e.g. j.smith@company.com" />
+          <div className="space-y-2">
+            <Label htmlFor="cu-email">Email</Label>
+            <Input
+              id="cu-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="e.g. j.smith@company.com"
+            />
           </div>
-          <div className="space-y-1.5">
-            <label className="text-xs text-slate-400">Password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+          <div className="space-y-2">
+            <Label htmlFor="cu-password">Password</Label>
+            <Input
+              id="cu-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Min. 6 characters"
               onKeyDown={(e) => { if (e.key === 'Enter') handleSubmit(); }}
-              className="input-base w-full text-xs" placeholder="Min. 6 characters" />
+            />
           </div>
           {error && <p className="text-xs text-red-400">{error}</p>}
         </div>
         <DialogFooter>
-          <button onClick={onClose} className="px-4 py-2 text-xs text-slate-400 hover:text-slate-200 rounded-lg transition-colors">
-            Cancel
-          </button>
-          <button onClick={handleSubmit} disabled={create.isPending}
-            className="px-4 py-2 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors disabled:opacity-40">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleSubmit} disabled={create.isPending}>
             {create.isPending ? 'Creating…' : 'Create'}
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-// ── Change password dialog ─────────────────────────────────────────────────────
+// ── Change password dialog ────────────────────────────────────────────────────
 function ChangePasswordDialog({ user, onClose }: { user: UserDto; onClose: () => void }) {
   const change = useChangePassword();
   const [password, setPassword] = useState('');
@@ -220,37 +229,47 @@ function ChangePasswordDialog({ user, onClose }: { user: UserDto; onClose: () =>
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>Change Password</DialogTitle>
-          <DialogDescription>Set a new password for <span className="text-slate-200 font-medium">{user.username}</span>.</DialogDescription>
+          <DialogDescription>
+            Set a new password for <span className="font-medium text-[hsl(var(--foreground))]">{user.username}</span>.
+          </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <label className="text-xs text-slate-400">New password</label>
-            <input autoFocus type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-              className="input-base w-full text-xs" placeholder="Min. 6 characters" />
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="cp-new">New password</Label>
+            <Input
+              id="cp-new"
+              autoFocus
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Min. 6 characters"
+            />
           </div>
-          <div className="space-y-1.5">
-            <label className="text-xs text-slate-400">Confirm password</label>
-            <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)}
+          <div className="space-y-2">
+            <Label htmlFor="cp-confirm">Confirm password</Label>
+            <Input
+              id="cp-confirm"
+              type="password"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              placeholder="Repeat password"
               onKeyDown={(e) => { if (e.key === 'Enter') handleSubmit(); }}
-              className="input-base w-full text-xs" placeholder="Repeat password" />
+            />
           </div>
           {error && <p className="text-xs text-red-400">{error}</p>}
         </div>
         <DialogFooter>
-          <button onClick={onClose} className="px-4 py-2 text-xs text-slate-400 hover:text-slate-200 rounded-lg transition-colors">
-            Cancel
-          </button>
-          <button onClick={handleSubmit} disabled={change.isPending}
-            className="px-4 py-2 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors disabled:opacity-40">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleSubmit} disabled={change.isPending}>
             {change.isPending ? 'Saving…' : 'Save'}
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-// ── Deactivate alert ───────────────────────────────────────────────────────────
+// ── Deactivate alert ──────────────────────────────────────────────────────────
 function DeactivateAlert({ user, onClose }: { user: UserDto | null; onClose: () => void }) {
   const deactivate = useDeactivateUser();
 
@@ -265,8 +284,8 @@ function DeactivateAlert({ user, onClose }: { user: UserDto | null; onClose: () 
       <AlertDialogHeader>
         <AlertDialogTitle>Deactivate User</AlertDialogTitle>
         <AlertDialogDescription>
-          Deactivate <span className="text-slate-200 font-medium">{user?.username}</span>?
-          They will no longer be able to log in. This can be reversed from the database if needed.
+          Deactivate <span className="font-medium text-[hsl(var(--foreground))]">{user?.username}</span>?
+          They will no longer be able to log in.
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
@@ -274,7 +293,7 @@ function DeactivateAlert({ user, onClose }: { user: UserDto | null; onClose: () 
         <AlertDialogAction
           onClick={handleConfirm}
           disabled={deactivate.isPending}
-          className="bg-red-600 hover:bg-red-500 focus:ring-red-600"
+          className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
         >
           {deactivate.isPending ? 'Deactivating…' : 'Deactivate'}
         </AlertDialogAction>

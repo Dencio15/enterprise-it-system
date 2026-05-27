@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Enterprise IT Monitor",
+  "version": "1.0.0",
+  "description": "Lets the Enterprise IT system retrieve open browser tabs on demand.",
+  "permissions": ["tabs", "storage", "alarms"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Enterprise IT Monitor"
+  }
+}

@@ -536,7 +536,7 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
 
           {rooms.length === 0 && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="text-center text-slate-600">
+              <div className="text-center text-white/20">
                 <Monitor size={40} className="mx-auto mb-3 opacity-30" />
                 <p className="text-sm">{manageMode ? 'Click "+ Add Table" to build your floor plan' : 'Enable Manage mode to add tables'}</p>
               </div>
@@ -547,20 +547,20 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
             <div className="absolute top-3 left-3 flex items-center gap-1.5">
               <button
                 onClick={() => setShowAddDialog(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-300 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 rounded-lg backdrop-blur-sm transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-[hsl(var(--foreground))]/80 bg-[hsl(var(--popover))]/90 hover:bg-[hsl(var(--accent))] border border-[hsl(var(--border))] rounded-[var(--radius)] backdrop-blur-sm transition-colors"
               >
                 <Plus size={12} /> Add Table
               </button>
               <button
                 onClick={addWall}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-400 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 rounded-lg backdrop-blur-sm transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-[hsl(var(--muted-foreground))] bg-[hsl(var(--popover))]/90 hover:bg-[hsl(var(--accent))] border border-[hsl(var(--border))] rounded-[var(--radius)] backdrop-blur-sm transition-colors"
                 title="Add wall segment"
               >
                 <Plus size={12} /> Wall
               </button>
               <button
                 onClick={addPillar}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-400 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 rounded-lg backdrop-blur-sm transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-[hsl(var(--muted-foreground))] bg-[hsl(var(--popover))]/90 hover:bg-[hsl(var(--accent))] border border-[hsl(var(--border))] rounded-[var(--radius)] backdrop-blur-sm transition-colors"
                 title="Add pillar"
               >
                 <Plus size={12} /> Pillar
@@ -568,11 +568,11 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
             </div>
           )}
 
-          <div className="absolute flex items-center overflow-hidden text-xs border rounded-lg bottom-4 left-4 bg-slate-800/90 border-slate-700/50 backdrop-blur-sm">
-            <button onClick={() => setScale((s) => Math.min(3, s + 0.1))} className="px-3 py-2 transition-colors hover:bg-slate-700/50 text-slate-400">+</button>
-            <span className="text-slate-500 px-2 min-w-[3rem] text-center">{Math.round(scale * 100)}%</span>
-            <button onClick={() => setScale((s) => Math.max(0.25, s - 0.1))} className="px-3 py-2 transition-colors hover:bg-slate-700/50 text-slate-400">−</button>
-            <button onClick={() => { setScale(1); setPan({ x: 0, y: 0 }); }} className="px-3 py-2 transition-colors border-l hover:bg-slate-700/50 text-slate-400 border-slate-700/50">Reset</button>
+          <div className="absolute flex items-center overflow-hidden text-xs border rounded-[var(--radius)] bottom-4 left-4 bg-[hsl(var(--popover))]/90 border-[hsl(var(--border))] backdrop-blur-sm">
+            <button onClick={() => setScale((s) => Math.min(3, s + 0.1))} className="px-3 py-2 transition-colors hover:bg-[hsl(var(--accent))] text-[hsl(var(--muted-foreground))]">+</button>
+            <span className="text-[hsl(var(--muted-foreground))]/60 px-2 min-w-[3rem] text-center">{Math.round(scale * 100)}%</span>
+            <button onClick={() => setScale((s) => Math.max(0.25, s - 0.1))} className="px-3 py-2 transition-colors hover:bg-[hsl(var(--accent))] text-[hsl(var(--muted-foreground))]">−</button>
+            <button onClick={() => { setScale(1); setPan({ x: 0, y: 0 }); }} className="px-3 py-2 transition-colors border-l hover:bg-[hsl(var(--accent))] text-[hsl(var(--muted-foreground))] border-[hsl(var(--border))]">Reset</button>
           </div>
         </div>
 
@@ -582,7 +582,7 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
 
       <DragOverlay dropAnimation={null}>
         {activeMachine && (
-          <div className="flex items-center gap-2 px-3 py-2 text-xs border border-blue-500 rounded-lg shadow-2xl pointer-events-none bg-slate-800 text-slate-200 opacity-90">
+          <div className="flex items-center gap-2 px-3 py-2 text-xs border border-blue-500 rounded-[var(--radius)] shadow-2xl pointer-events-none bg-[hsl(var(--popover))] text-[hsl(var(--foreground))] opacity-90">
             <Monitor size={13} className="text-blue-400" />
             {activeMachine.hostname}
           </div>
@@ -758,22 +758,22 @@ function TableBox({
       {/* Header */}
       <div
         onMouseDown={manageMode ? onDragHeader : undefined}
-        className={`relative flex items-center gap-1.5 px-2.5 py-1.5 border-b border-slate-600/30 ${manageMode ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        className={`relative flex items-center gap-1.5 px-2.5 py-1.5 border-b border-white/10 ${manageMode ? 'cursor-grab active:cursor-grabbing' : ''}`}
         style={{ height: T_HEAD }}
       >
-        {manageMode && <GripVertical size={11} className="text-slate-500 shrink-0" />}
+        {manageMode && <GripVertical size={11} className="text-white/40 shrink-0" />}
         {editing ? (
           <input
             autoFocus value={nameVal}
             onChange={(e) => setNameVal(e.target.value)}
             onBlur={commitRename}
             onKeyDown={(e) => { if (e.key === 'Enter') commitRename(); if (e.key === 'Escape') { setEditing(false); setNameVal(room.name); } }}
-            className="flex-1 text-xs bg-transparent border-b border-blue-400 outline-none text-slate-100"
+            className="flex-1 text-xs bg-transparent border-b border-blue-400 outline-none text-white"
             onMouseDown={(e) => e.stopPropagation()}
           />
         ) : (
           <span
-            className={`flex-1 text-xs font-semibold text-slate-200 truncate ${manageMode ? 'cursor-text' : ''}`}
+            className={`flex-1 text-xs font-semibold text-white/90 truncate ${manageMode ? 'cursor-text' : ''}`}
             onDoubleClick={manageMode ? () => setEditing(true) : undefined}
           >
             {room.name}
@@ -784,12 +784,12 @@ function TableBox({
             <button
               onClick={onToggleOrientation}
               title={orientation === 'horizontal' ? 'Switch to vertical' : 'Switch to horizontal'}
-              className="p-0.5 text-slate-500 hover:text-blue-400 transition-colors"
+              className="p-0.5 text-white/40 hover:text-blue-400 transition-colors"
             >
               {orientation === 'horizontal' ? <ArrowUpDown size={11} /> : <ArrowLeftRight size={11} />}
             </button>
-            <button onClick={onAddSlot} title="Add slot" className="p-0.5 text-slate-500 hover:text-emerald-400 transition-colors"><Plus size={11} /></button>
-            <button onClick={onDelete} title="Delete table" className="p-0.5 text-slate-500 hover:text-red-400 transition-colors"><Trash2 size={11} /></button>
+            <button onClick={onAddSlot} title="Add slot" className="p-0.5 text-white/40 hover:text-emerald-400 transition-colors"><Plus size={11} /></button>
+            <button onClick={onDelete} title="Delete table" className="p-0.5 text-white/40 hover:text-red-400 transition-colors"><Trash2 size={11} /></button>
           </div>
         )}
       </div>
@@ -945,13 +945,13 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
         <div className="space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-sm font-semibold text-slate-100">{machine.hostname}</p>
-              <p className="text-xs text-slate-500 mt-0.5">{machine.ipAddress ?? machine.macAddress}</p>
+              <p className="text-sm font-semibold">{machine.hostname}</p>
+              <p className="text-xs text-[hsl(var(--muted-foreground))] mt-0.5">{machine.ipAddress ?? machine.macAddress}</p>
             </div>
             <span className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded-full shrink-0 ${
-              status === 'Online' ? 'bg-emerald-900/40 text-emerald-400' :
-              status === 'Pending' ? 'bg-amber-900/40 text-amber-400' :
-              'bg-slate-700/40 text-slate-400'}`}
+              status === 'Online' ? 'bg-emerald-500/10 text-emerald-400' :
+              status === 'Pending' ? 'bg-amber-500/10 text-amber-400' :
+              'bg-[hsl(var(--muted))]/50 text-[hsl(var(--muted-foreground))]'}`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${statusDot}`} />
               {status}
@@ -966,14 +966,14 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
             <MetricRow icon={User}        label="Employee" value={machine.assignedEmployeeName ?? 'Unassigned'} />
           </div>
           {(machine.os || machine.cpu) && (
-            <div className="pt-2 border-t border-slate-700/50 space-y-0.5">
-              {machine.os  && <p className="text-[11px] text-slate-500">{machine.os}</p>}
-              {machine.cpu && <p className="text-[11px] text-slate-500">{machine.cpu}</p>}
+            <div className="pt-2 border-t border-[hsl(var(--border))] space-y-0.5">
+              {machine.os  && <p className="text-[11px] text-[hsl(var(--muted-foreground))]">{machine.os}</p>}
+              {machine.cpu && <p className="text-[11px] text-[hsl(var(--muted-foreground))]">{machine.cpu}</p>}
             </div>
           )}
           <button
             onClick={() => navigate(`/machines/${machine.id}`)}
-            className="w-full mt-1 px-3 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"
+            className="w-full mt-1 px-3 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-[var(--radius)] transition-colors"
           >
             Manage Machine
           </button>
@@ -985,10 +985,10 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
 
 function MetricRow({ icon: Icon, label, value }: { icon: React.ElementType; label: string; value: string }) {
   return (
-    <div className="flex items-center gap-1.5 bg-slate-800/60 rounded-lg px-2 py-1">
-      <Icon size={10} className="text-slate-500 shrink-0" />
-      <span className="text-[10px] text-slate-500 flex-1">{label}</span>
-      <span className="text-[10px] text-slate-300 font-mono">{value}</span>
+    <div className="flex items-center gap-1.5 bg-[hsl(var(--muted))]/40 rounded-[var(--radius)] px-2 py-1">
+      <Icon size={10} className="text-[hsl(var(--muted-foreground))] shrink-0" />
+      <span className="text-[10px] text-[hsl(var(--muted-foreground))] flex-1">{label}</span>
+      <span className="text-[10px] font-mono">{value}</span>
     </div>
   );
 }

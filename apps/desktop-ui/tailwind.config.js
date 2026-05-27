@@ -6,9 +6,9 @@ export default {
     extend: {
       colors: {
         surface: {
-          DEFAULT: '#0f172a',
-          raised: '#1e293b',
-          overlay: '#334155',
+          DEFAULT: 'hsl(var(--surface))',
+          raised: 'hsl(var(--surface-raised))',
+          overlay: 'hsl(var(--surface-overlay))',
         },
         // shadcn CSS-variable tokens
         border: 'hsl(var(--border))',

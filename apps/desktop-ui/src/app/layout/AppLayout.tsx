@@ -1,16 +1,23 @@
+import { useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
-import { Sidebar } from '@/components/sidebar/Sidebar';
+import { Sidebar, SidebarProvider } from '@/components/sidebar/Sidebar';
 import { useMachineHub } from '@/lib/signalr/machineHub';
+import { useThemeStore, applyTheme } from '@/store/themeStore';
 
 export function AppLayout() {
   useMachineHub();
+  const theme = useThemeStore((s) => s.theme);
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
 
   return (
-    <div className="flex h-full">
+    <SidebarProvider>
       <Sidebar />
       <main className="flex-1 overflow-auto p-6">
         <Outlet />
       </main>
-    </div>
+    </SidebarProvider>
   );
 }

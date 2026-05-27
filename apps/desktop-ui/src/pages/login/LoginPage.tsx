@@ -1,5 +1,8 @@
 import { FormEvent, useState } from 'react';
 import { useLogin } from '@/features/auth/useLogin';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Monitor } from 'lucide-react';
 
 export function LoginPage() {
@@ -13,64 +16,80 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-full flex items-center justify-center bg-surface">
-      <div className="w-full max-w-sm">
-        <div className="flex flex-col items-center mb-8 gap-3">
-          <div className="p-3 rounded-2xl bg-blue-600/20 border border-blue-600/30">
-            <Monitor size={28} className="text-blue-400" />
+    <div className="min-h-full grid lg:grid-cols-2">
+      {/* Left panel — branding */}
+      <div className="hidden lg:flex flex-col justify-between bg-[hsl(var(--sidebar-background))] border-r border-[hsl(var(--border))] p-10">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-[var(--radius)] bg-[hsl(var(--sidebar-accent))]">
+            <Monitor size={16} className="text-[hsl(var(--sidebar-accent-foreground))]" />
           </div>
-          <h1 className="text-xl font-semibold text-slate-100">Enterprise IT</h1>
-          <p className="text-sm text-slate-500">Sign in to your account</p>
+          <span className="text-sm font-semibold tracking-wide text-[hsl(var(--foreground))]">Enterprise IT</span>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="bg-surface-raised border border-slate-700/50 rounded-2xl p-6 space-y-4"
-        >
-          {error && (
-            <div className="text-sm text-red-400 bg-red-400/10 border border-red-400/20 rounded-lg px-3 py-2">
-              {error}
+        <blockquote className="space-y-2">
+          <p className="text-sm text-[hsl(var(--muted-foreground))] leading-relaxed">
+            "Centralised monitoring and management for every machine on your network."
+          </p>
+          <footer className="text-xs text-[hsl(var(--muted-foreground))]/60">IT Operations Platform</footer>
+        </blockquote>
+      </div>
+
+      {/* Right panel — form */}
+      <div className="flex items-center justify-center p-8">
+        <div className="w-full max-w-sm space-y-6">
+          {/* Mobile logo */}
+          <div className="flex items-center gap-2.5 lg:hidden">
+            <div className="flex h-8 w-8 items-center justify-center rounded-[var(--radius)] bg-[hsl(var(--accent))]">
+              <Monitor size={16} />
             </div>
-          )}
-
-          <div className="space-y-1">
-            <label className="block text-xs font-medium text-slate-400">
-              Username
-            </label>
-            <input
-              type="text"
-              autoComplete="username"
-              required
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full bg-surface border border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-blue-500 transition-colors"
-              placeholder="admin"
-            />
+            <span className="text-sm font-semibold">Enterprise IT</span>
           </div>
 
-          <div className="space-y-1">
-            <label className="block text-xs font-medium text-slate-400">
-              Password
-            </label>
-            <input
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-surface border border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-blue-500 transition-colors"
-              placeholder="••••••••"
-            />
+          <div className="space-y-1.5">
+            <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
+            <p className="text-sm text-[hsl(var(--muted-foreground))]">
+              Enter your credentials to access the dashboard.
+            </p>
           </div>
 
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium py-2 rounded-lg transition-colors mt-2"
-          >
-            {isLoading ? 'Signing in…' : 'Sign in'}
-          </button>
-        </form>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {error && (
+              <div className="rounded-[var(--radius)] border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+                {error}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="username">Username</Label>
+              <Input
+                id="username"
+                type="text"
+                autoComplete="username"
+                required
+                placeholder="admin"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+
+            <Button type="submit" disabled={isLoading} className="w-full">
+              {isLoading ? 'Signing in…' : 'Sign in'}
+            </Button>
+          </form>
+        </div>
       </div>
     </div>
   );

@@ -2,6 +2,9 @@ import { useState } from 'react';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 
 interface Props {
   hostname: string;
@@ -19,34 +22,26 @@ export function UnassignDialog({ hostname, roomName, onConfirm, onCancel }: Prop
         <DialogHeader>
           <DialogTitle>Remove Machine from Slot</DialogTitle>
           <DialogDescription>
-            <span className="text-slate-200 font-medium">{hostname}</span> will be removed from{' '}
-            <span className="text-slate-200 font-medium">{roomName}</span> and returned to the unassigned pool.
+            <span className="text-[hsl(var(--foreground))] font-medium">{hostname}</span> will be removed from{' '}
+            <span className="text-[hsl(var(--foreground))] font-medium">{roomName}</span> and returned to the unassigned pool.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-1.5">
-          <label className="text-xs text-slate-400">Reason (optional)</label>
-          <textarea
+          <Label className="text-xs">Reason (optional)</Label>
+          <Textarea
             autoFocus
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && e.metaKey) onConfirm(reason); }}
             rows={2}
             placeholder="e.g. maintenance required"
-            className="input-base w-full resize-none text-xs"
           />
         </div>
 
         <DialogFooter>
-          <button onClick={onCancel} className="px-4 py-2 text-xs text-slate-400 hover:text-slate-200 rounded-lg transition-colors">
-            Cancel
-          </button>
-          <button
-            onClick={() => onConfirm(reason)}
-            className="px-4 py-2 text-xs text-white bg-red-600 hover:bg-red-500 rounded-lg transition-colors"
-          >
-            Remove
-          </button>
+          <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+          <Button variant="destructive" size="sm" onClick={() => onConfirm(reason)}>Remove</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

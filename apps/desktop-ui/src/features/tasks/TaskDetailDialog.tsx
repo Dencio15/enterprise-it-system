@@ -2,6 +2,9 @@ import { useState } from 'react';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Textarea } from '@/components/ui/textarea';
 import { useUpdateTaskStatus } from './useTasks';
 import type { TaskDto } from '@enterprise-it/shared';
 
@@ -16,7 +19,6 @@ export function TaskDetailDialog({ task, onClose }: Props) {
 
   const isPendingOrRunning = task.status === 'Pending' || task.status === 'Running';
 
-  // Parse reason from payload for assign tasks
   let reason: string | null = null;
   if (task.action === 'assign' && task.payload) {
     try {
@@ -30,12 +32,12 @@ export function TaskDetailDialog({ task, onClose }: Props) {
     onClose();
   }
 
-  const statusCls = {
-    Completed: 'bg-emerald-900/40 text-emerald-400 border-emerald-700/40',
-    Failed:    'bg-red-900/40 text-red-400 border-red-700/40',
-    Running:   'bg-blue-900/40 text-blue-400 border-blue-700/40',
-    Pending:   'bg-amber-900/40 text-amber-400 border-amber-700/40',
-  }[task.status] ?? 'bg-slate-700/40 text-slate-400 border-slate-600/40';
+  const statusVariant = ({
+    Completed: 'success',
+    Failed:    'danger',
+    Running:   'secondary',
+    Pending:   'warning',
+  } as const)[task.status as 'Completed' | 'Failed' | 'Running' | 'Pending'] ?? 'secondary';
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -52,35 +54,35 @@ export function TaskDetailDialog({ task, onClose }: Props) {
         <div className="space-y-4">
           {/* Status */}
           <div className="flex items-center justify-between">
-            <span className="text-xs text-slate-400">Status</span>
-            <span className={`text-xs px-2 py-0.5 rounded border ${statusCls}`}>{task.status}</span>
+            <span className="text-xs text-[hsl(var(--muted-foreground))]">Status</span>
+            <Badge variant={statusVariant}>{task.status}</Badge>
           </div>
 
           {/* Reason (for assign tasks) */}
           {reason && (
             <div className="space-y-1">
-              <p className="text-xs text-slate-400">Reason</p>
-              <p className="text-xs text-slate-300 bg-slate-800/60 rounded-lg p-2.5">{reason}</p>
+              <p className="text-xs text-[hsl(var(--muted-foreground))]">Reason</p>
+              <p className="text-xs bg-[hsl(var(--muted))]/40 rounded-[var(--radius)] p-2.5">{reason}</p>
             </div>
           )}
 
           {/* Existing output / notes */}
           {task.output && (
             <div className="space-y-1">
-              <p className="text-xs text-slate-400">Notes</p>
-              <p className="text-xs text-slate-300 bg-slate-800/60 rounded-lg p-2.5">{task.output}</p>
+              <p className="text-xs text-[hsl(var(--muted-foreground))]">Notes</p>
+              <p className="text-xs bg-[hsl(var(--muted))]/40 rounded-[var(--radius)] p-2.5">{task.output}</p>
             </div>
           )}
 
           {/* Notes input (only when actionable) */}
           {isPendingOrRunning && (
             <div className="space-y-1.5">
-              <label className="text-xs text-slate-400">Add notes (optional)</label>
-              <textarea
+              <p className="text-xs text-[hsl(var(--muted-foreground))]">Add notes (optional)</p>
+              <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
-                className="input-base resize-none text-xs w-full"
+                className="text-xs"
                 placeholder="e.g. Physically placed in server rack B2"
               />
             </div>
@@ -88,29 +90,26 @@ export function TaskDetailDialog({ task, onClose }: Props) {
         </div>
 
         <DialogFooter>
-          <button
-            onClick={onClose}
-            className="px-4 py-2 text-xs text-slate-400 hover:text-slate-200 rounded-lg transition-colors"
-          >
-            Close
-          </button>
-
+          <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
           {isPendingOrRunning && (
             <>
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => handleUpdate('failed')}
                 disabled={update.isPending}
-                className="px-4 py-2 text-xs text-red-400 border border-red-700/50 hover:bg-red-900/30 rounded-lg transition-colors disabled:opacity-40"
+                className="text-red-400 border-red-500/30 hover:bg-red-500/10 hover:text-red-400"
               >
                 Cancel Task
-              </button>
-              <button
+              </Button>
+              <Button
+                size="sm"
                 onClick={() => handleUpdate('completed')}
                 disabled={update.isPending}
-                className="px-4 py-2 text-xs text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg transition-colors disabled:opacity-40"
+                className="bg-emerald-600 hover:bg-emerald-500 text-white"
               >
                 {update.isPending ? 'Saving…' : 'Mark Complete'}
-              </button>
+              </Button>
             </>
           )}
         </DialogFooter>

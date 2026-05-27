@@ -2,6 +2,9 @@ import { useState } from 'react';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
 
 export interface AddTableConfig {
   name: string;
@@ -46,13 +49,13 @@ export function AddTableDialog({ onAdd, onCancel }: Props) {
         <div className="space-y-4">
           {/* Name */}
           <div className="space-y-1.5">
-            <label className="block text-xs text-slate-400">Table name</label>
-            <input
+            <Label htmlFor="table-name" className="text-xs">Table name</Label>
+            <Input
+              id="table-name"
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') handleAdd(); }}
-              className="input-base w-full"
               placeholder="e.g. Server Room A"
             />
           </div>
@@ -60,31 +63,31 @@ export function AddTableDialog({ onAdd, onCancel }: Props) {
           {/* Slot count */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs text-slate-400">Slots</label>
-              <span className="text-xs font-mono text-slate-300 bg-slate-800 px-2 py-0.5 rounded">{slotCount}</span>
+              <Label className="text-xs">Slots</Label>
+              <span className="text-xs font-mono text-[hsl(var(--foreground))] bg-[hsl(var(--muted))] px-2 py-0.5 rounded-[var(--radius)]">{slotCount}</span>
             </div>
             <input
               type="range" min={1} max={10} value={slotCount}
               onChange={(e) => setSlotCount(Number(e.target.value))}
-              className="w-full accent-blue-500"
+              className="w-full accent-[hsl(var(--primary))]"
             />
-            <div className="flex justify-between text-[9px] text-slate-600">
+            <div className="flex justify-between text-[9px] text-[hsl(var(--muted-foreground))]/60">
               <span>1</span><span>5</span><span>10</span>
             </div>
           </div>
 
           {/* Orientation */}
           <div className="space-y-1.5">
-            <label className="block text-xs text-slate-400">Orientation</label>
+            <Label className="text-xs">Orientation</Label>
             <div className="flex gap-2">
               {(['horizontal', 'vertical'] as const).map((o) => (
                 <button
                   key={o}
                   onClick={() => setOrientation(o)}
-                  className={`flex-1 py-1.5 text-xs rounded-lg border transition-colors capitalize ${
+                  className={`flex-1 py-1.5 text-xs rounded-[var(--radius)] border transition-colors capitalize ${
                     orientation === o
-                      ? 'bg-blue-600/20 border-blue-500 text-blue-300'
-                      : 'border-slate-700 text-slate-400 hover:border-slate-600'
+                      ? 'bg-[hsl(var(--primary))]/20 border-[hsl(var(--primary))] text-[hsl(var(--primary))]'
+                      : 'border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))] hover:border-[hsl(var(--muted-foreground))]/50'
                   }`}
                 >
                   {o}
@@ -95,15 +98,15 @@ export function AddTableDialog({ onAdd, onCancel }: Props) {
 
           {/* Color */}
           <div className="space-y-1.5">
-            <label className="block text-xs text-slate-400">Color</label>
+            <Label className="text-xs">Color</Label>
             <div className="flex gap-2">
               {COLORS.map((c) => (
                 <button
                   key={c.hex}
                   onClick={() => setColor(c.hex)}
                   title={c.label}
-                  className={`w-8 h-8 rounded-lg border-2 transition-all ${
-                    color === c.hex ? 'border-blue-400 scale-110' : 'border-transparent hover:border-slate-500'
+                  className={`w-8 h-8 rounded-[var(--radius)] border-2 transition-all ${
+                    color === c.hex ? 'border-[hsl(var(--primary))] scale-110' : 'border-transparent hover:border-[hsl(var(--border))]'
                   }`}
                   style={{ backgroundColor: c.hex }}
                 />
@@ -113,16 +116,8 @@ export function AddTableDialog({ onAdd, onCancel }: Props) {
         </div>
 
         <DialogFooter>
-          <button onClick={onCancel} className="px-4 py-2 text-xs text-slate-400 hover:text-slate-200 rounded-lg transition-colors">
-            Cancel
-          </button>
-          <button
-            onClick={handleAdd}
-            disabled={!name.trim()}
-            className="px-4 py-2 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors disabled:opacity-40"
-          >
-            Add Table
-          </button>
+          <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+          <Button size="sm" onClick={handleAdd} disabled={!name.trim()}>Add Table</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

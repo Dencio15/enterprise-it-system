@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { Toaster } from 'sonner';
 import type { ReactNode } from 'react';
+import { useThemeStore } from '@/store/themeStore';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -13,14 +14,20 @@ const queryClient = new QueryClient({
 });
 
 export function Providers({ children }: { children: ReactNode }) {
+  const theme = useThemeStore((s) => s.theme);
+
   return (
     <QueryClientProvider client={queryClient}>
       {children}
       <Toaster
         position="bottom-right"
-        theme="dark"
+        theme={theme}
         toastOptions={{
-          style: { background: '#1e293b', border: '1px solid rgba(100,116,139,0.3)', color: '#e2e8f0' },
+          style: {
+            background: 'hsl(var(--popover))',
+            border: '1px solid hsl(var(--border))',
+            color: 'hsl(var(--foreground))',
+          },
         }}
       />
       <ReactQueryDevtools initialIsOpen={false} />

@@ -90,7 +90,7 @@ async fn connect_and_run(cfg: &Config, token: &str) -> Result<()> {
                     None => return Ok(()), // server closed
                     Some(Err(e)) => return Err(e.into()),
                     Some(Ok(Message::Text(text))) => {
-                        match handle_command(&text) {
+                        match handle_command(&text).await {
                             Ok(Some(reply)) => {
                                 if let Err(e) = sink.send(Message::Text(reply.into())).await {
                                     return Err(anyhow::anyhow!("taskResult send failed: {e}"));
