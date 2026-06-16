@@ -5,6 +5,7 @@ import { useEmployees } from '@/features/employees/useEmployees';
 import { useInventory } from '@/features/inventory/useInventory';
 import { useTasks } from '@/features/tasks/useTasks';
 import { useMachineStore } from '@/store/machineStore';
+import { Card, CardContent } from '@/components/ui/card';
 
 function timeAgo(dateStr: string): string {
   const seconds = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
@@ -52,8 +53,8 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-lg font-semibold text-slate-100">Dashboard</h1>
-        <p className="text-sm text-slate-500 mt-0.5">System overview</p>
+        <h1 className="text-lg font-semibold text-foreground">Dashboard</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">System overview</p>
       </div>
 
       {/* Stat cards */}
@@ -66,93 +67,101 @@ export function DashboardPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Fleet health */}
-        <div className="bg-surface-raised border border-slate-700/50 rounded-xl p-4">
-          <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Live Fleet Health</h2>
-          <div className="space-y-3">
-            <MachineStatusBar online={online} offline={offline} pending={pending} total={machines.length} />
-            <div className="grid grid-cols-2 gap-3 mt-4">
-              <MetricGauge icon={Cpu} label="Avg CPU" value={avgCpu} />
-              <MetricGauge icon={MemoryStick} label="Avg RAM" value={avgRam} />
+        <Card>
+          <CardContent className="pt-4">
+            <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-4">Live Fleet Health</h2>
+            <div className="space-y-3">
+              <MachineStatusBar online={online} offline={offline} pending={pending} total={machines.length} />
+              <div className="grid grid-cols-2 gap-3 mt-4">
+                <MetricGauge icon={Cpu} label="Avg CPU" value={avgCpu} />
+                <MetricGauge icon={MemoryStick} label="Avg RAM" value={avgRam} />
+              </div>
             </div>
-          </div>
-        </div>
+          </CardContent>
+        </Card>
 
         {/* Attention needed */}
-        <div className="bg-surface-raised border border-slate-700/50 rounded-xl p-4">
-          <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">
-            Needs Attention
-            {attention.length > 0 && (
-              <span className="ml-2 px-1.5 py-0.5 bg-amber-500/20 text-amber-400 rounded text-xs normal-case">
-                {attention.length}
-              </span>
+        <Card>
+          <CardContent className="pt-4">
+            <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-4">
+              Needs Attention
+              {attention.length > 0 && (
+                <span className="ml-2 px-1.5 py-0.5 bg-amber-500/20 text-amber-400 rounded text-xs normal-case">
+                  {attention.length}
+                </span>
+              )}
+            </h2>
+            {attention.length === 0 ? (
+              <div className="flex items-center gap-2 text-muted-foreground text-sm py-4">
+                <CheckCircle size={16} className="text-emerald-500" />
+                All machines are healthy
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {attention.map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => navigate(`/machines/${m.id}`)}
+                    className="w-full flex items-center gap-2 text-sm text-foreground hover:bg-muted rounded-lg px-2 py-1.5 transition-colors text-left"
+                  >
+                    <AlertTriangle size={14} className="text-amber-400 shrink-0" />
+                    <span className="truncate font-mono text-xs">{m.hostname}</span>
+                    <span className="text-xs text-muted-foreground ml-auto shrink-0">
+                      {m.lastSeenAt ? timeAgo(m.lastSeenAt) : '—'}
+                    </span>
+                  </button>
+                ))}
+              </div>
             )}
-          </h2>
-          {attention.length === 0 ? (
-            <div className="flex items-center gap-2 text-slate-500 text-sm py-4">
-              <CheckCircle size={16} className="text-emerald-500" />
-              All machines are healthy
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {attention.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => navigate(`/machines/${m.id}`)}
-                  className="w-full flex items-center gap-2 text-sm text-slate-300 hover:bg-slate-700/30 rounded-lg px-2 py-1.5 transition-colors text-left"
-                >
-                  <AlertTriangle size={14} className="text-amber-400 shrink-0" />
-                  <span className="truncate font-mono text-xs">{m.hostname}</span>
-                  <span className="text-xs text-slate-500 ml-auto shrink-0">
-                    {m.lastSeenAt ? timeAgo(m.lastSeenAt) : '—'}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Recent tasks */}
-      <div className="bg-surface-raised border border-slate-700/50 rounded-xl p-4">
-        <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Recent Tasks</h2>
-        {tasks.length === 0 ? (
-          <p className="text-sm text-slate-500 py-2">No tasks yet.</p>
-        ) : (
-          <div className="space-y-2">
-            {tasks.map((t) => (
-              <div key={t.id} className="flex items-center gap-3 text-sm">
-                <TaskStatusIcon status={t.status} />
-                <span className="text-slate-300 capitalize font-medium w-20 shrink-0">{t.action}</span>
-                <span className="text-slate-500 truncate flex-1">{t.machineHostname ?? t.machineId.slice(0, 8)}</span>
-                <TaskStatusBadge status={t.status} />
-                <span className="text-xs text-slate-600 shrink-0">{new Date(t.createdAt).toLocaleTimeString()}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <Card>
+        <CardContent className="pt-4">
+          <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-4">Recent Tasks</h2>
+          {tasks.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-2">No tasks yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {tasks.map((t) => (
+                <div key={t.id} className="flex items-center gap-3 text-sm">
+                  <TaskStatusIcon status={t.status} />
+                  <span className="text-foreground capitalize font-medium w-20 shrink-0">{t.action}</span>
+                  <span className="text-muted-foreground truncate flex-1">{t.machineHostname ?? t.machineId.slice(0, 8)}</span>
+                  <TaskStatusBadge status={t.status} />
+                  <span className="text-xs text-muted-foreground/70 shrink-0">{new Date(t.createdAt).toLocaleTimeString()}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
 
 function StatCard({ icon: Icon, label, value, color }: { icon: React.ElementType; label: string; value: number; color: string }) {
   return (
-    <div className="bg-surface-raised border border-slate-700/50 rounded-xl p-4">
-      <div className="flex items-center gap-2 mb-3">
-        <Icon size={16} className={color} />
-        <span className="text-xs text-slate-400">{label}</span>
-      </div>
-      <p className={`text-2xl font-bold ${color}`}>{value}</p>
-    </div>
+    <Card>
+      <CardContent className="pt-4">
+        <div className="flex items-center gap-2 mb-3">
+          <Icon size={16} className={color} />
+          <span className="text-xs text-muted-foreground">{label}</span>
+        </div>
+        <p className={`text-2xl font-bold ${color}`}>{value}</p>
+      </CardContent>
+    </Card>
   );
 }
 
 function MachineStatusBar({ online, offline, pending, total }: { online: number; offline: number; pending: number; total: number }) {
-  if (total === 0) return <p className="text-sm text-slate-500">No machines registered.</p>;
+  if (total === 0) return <p className="text-sm text-muted-foreground">No machines registered.</p>;
   return (
     <div className="space-y-2">
       <StatusRow label="Online"  count={online}  total={total} color="bg-emerald-500" />
-      <StatusRow label="Offline" count={offline} total={total} color="bg-slate-600"   />
+      <StatusRow label="Offline" count={offline} total={total} color="bg-muted-foreground/50" />
       <StatusRow label="Pending" count={pending} total={total} color="bg-amber-500"   />
     </div>
   );
@@ -162,22 +171,22 @@ function StatusRow({ label, count, total, color }: { label: string; count: numbe
   const pct = total > 0 ? Math.round((count / total) * 100) : 0;
   return (
     <div className="flex items-center gap-3 text-xs">
-      <span className="text-slate-400 w-14">{label}</span>
-      <div className="flex-1 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+      <span className="text-muted-foreground w-14">{label}</span>
+      <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
         <div className={`h-full ${color} rounded-full transition-all`} style={{ width: `${pct}%` }} />
       </div>
-      <span className="text-slate-400 w-6 text-right">{count}</span>
+      <span className="text-muted-foreground w-6 text-right">{count}</span>
     </div>
   );
 }
 
 function MetricGauge({ icon: Icon, label, value }: { icon: React.ElementType; label: string; value: number | null }) {
-  const color = value == null ? 'text-slate-600' : value > 80 ? 'text-red-400' : value > 60 ? 'text-amber-400' : 'text-emerald-400';
+  const color = value == null ? 'text-muted-foreground/40' : value > 80 ? 'text-red-400' : value > 60 ? 'text-amber-400' : 'text-emerald-400';
   return (
-    <div className="bg-surface rounded-lg p-3 flex items-center gap-3">
+    <div className="bg-background rounded-lg p-3 flex items-center gap-3">
       <Icon size={16} className={color} />
       <div>
-        <p className="text-xs text-slate-500">{label}</p>
+        <p className="text-xs text-muted-foreground">{label}</p>
         <p className={`text-lg font-bold ${color}`}>{value != null ? `${value}%` : '—'}</p>
       </div>
     </div>
@@ -196,6 +205,6 @@ function TaskStatusBadge({ status }: { status: string }) {
     Failed:    'bg-red-900/40 text-red-400 border-red-700/40',
     Running:   'bg-blue-900/40 text-blue-400 border-blue-700/40',
     Pending:   'bg-amber-900/40 text-amber-400 border-amber-700/40',
-  }[status] ?? 'bg-slate-700/40 text-slate-400 border-slate-600/40';
+  }[status] ?? 'bg-muted text-muted-foreground border-border';
   return <span className={`text-xs px-1.5 py-0.5 rounded border ${cls}`}>{status}</span>;
 }
