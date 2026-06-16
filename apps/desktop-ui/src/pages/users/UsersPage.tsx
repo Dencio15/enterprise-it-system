@@ -10,6 +10,10 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
   AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import type { UserDto } from '@enterprise-it/shared';
 
 export function UsersPage() {
@@ -25,101 +29,96 @@ export function UsersPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold text-slate-100">Users</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{users.length} account{users.length !== 1 ? 's' : ''}</p>
+          <h1 className="text-lg font-semibold text-foreground">Users</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">{users.length} account{users.length !== 1 ? 's' : ''}</p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => refetch()}
-            disabled={isFetching}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 bg-surface-raised border border-slate-700/50 hover:border-slate-600 rounded-lg transition-colors disabled:opacity-50"
-          >
-            <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} />
-            Refresh
-          </button>
-          <button
-            onClick={() => setShowCreate(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"
-          >
-            <Plus size={13} />
-            New User
-          </button>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+            <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} /> Refresh
+          </Button>
+          <Button size="sm" className="bg-blue-600 hover:bg-blue-500 text-white" onClick={() => setShowCreate(true)}>
+            <Plus size={13} /> New User
+          </Button>
         </div>
       </div>
 
       {/* Table */}
       {isLoading ? (
-        <div className="flex items-center justify-center py-20 text-slate-500">
-          <RefreshCw size={18} className="animate-spin mr-2" /> Loading…
+        <div className="flex items-center justify-center py-20 text-muted-foreground">
+          <RefreshCw size={18} className="mr-2 animate-spin" /> Loading…
         </div>
       ) : users.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-slate-500">
-          <Users size={32} className="text-slate-700" />
+        <div className="flex flex-col items-center justify-center gap-2 py-20 text-muted-foreground">
+          <Users size={32} className="text-muted-foreground/40" />
           <p className="text-sm">No users yet.</p>
         </div>
       ) : (
-        <div className="bg-surface-raised border border-slate-700/50 rounded-xl overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-700/50">
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Username</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Email</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Status</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Created</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-700/30">
+        <div className="bg-card rounded-xl overflow-hidden ring-1 ring-foreground/10">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="px-4 py-3 text-xs uppercase tracking-wider">Username</TableHead>
+                <TableHead className="px-4 py-3 text-xs uppercase tracking-wider">Email</TableHead>
+                <TableHead className="px-4 py-3 text-xs uppercase tracking-wider">Status</TableHead>
+                <TableHead className="px-4 py-3 text-xs uppercase tracking-wider">Created</TableHead>
+                <TableHead className="px-4 py-3 text-xs uppercase tracking-wider"></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {users.map((u) => (
-                <tr key={u.id} className="hover:bg-slate-800/30 transition-colors">
-                  <td className="px-4 py-3">
+                <TableRow key={u.id}>
+                  <TableCell className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <span className="text-slate-200 font-medium">{u.username}</span>
+                      <span className="font-medium text-foreground">{u.username}</span>
                       {u.id === currentUserId && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded border bg-blue-900/40 text-blue-400 border-blue-700/40">you</span>
                       )}
                     </div>
                     {u.employeeName && (
-                      <p className="text-[10px] text-slate-500 mt-0.5">{u.employeeName}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">{u.employeeName}</p>
                     )}
-                  </td>
-                  <td className="px-4 py-3 text-slate-400 text-xs">{u.email}</td>
-                  <td className="px-4 py-3">
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-xs text-muted-foreground">{u.email}</TableCell>
+                  <TableCell className="px-4 py-3">
                     {u.isActive ? (
                       <span className="flex items-center gap-1.5 text-xs text-emerald-400">
                         <ShieldCheck size={12} /> Active
                       </span>
                     ) : (
-                      <span className="text-xs text-slate-500">Deactivated</span>
+                      <span className="text-xs text-muted-foreground">Deactivated</span>
                     )}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-500">
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-xs text-muted-foreground">
                     {new Date(u.createdAt).toLocaleDateString()}
-                  </td>
-                  <td className="px-4 py-3">
+                  </TableCell>
+                  <TableCell className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-muted-foreground hover:text-blue-400 hover:bg-blue-900/20"
                         onClick={() => setPasswordTarget(u)}
                         title="Change password"
-                        className="p-1.5 text-slate-500 hover:text-blue-400 hover:bg-blue-900/20 rounded-lg transition-colors"
                       >
                         <KeyRound size={13} />
-                      </button>
+                      </Button>
                       {u.id !== currentUserId && u.isActive && (
-                        <button
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-muted-foreground hover:text-red-400 hover:bg-red-900/20"
                           onClick={() => setDeactivateTarget(u)}
                           title="Deactivate user"
-                          className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-red-900/20 rounded-lg transition-colors"
                         >
                           <UserX size={13} />
-                        </button>
+                        </Button>
                       )}
                     </div>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
 
@@ -178,47 +177,44 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <label className="text-xs text-slate-400">Username</label>
-            <input autoFocus value={username} onChange={(e) => setUsername(e.target.value)}
-              className="input-base w-full text-xs" placeholder="e.g. jsmith" />
+            <Label className="text-xs text-muted-foreground block mb-1">Username</Label>
+            <Input autoFocus value={username} onChange={(e) => setUsername(e.target.value)}
+              className="text-xs" placeholder="e.g. jsmith" />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs text-slate-400">Email</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-              className="input-base w-full text-xs" placeholder="e.g. j.smith@company.com" />
+            <Label className="text-xs text-muted-foreground block mb-1">Email</Label>
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+              className="text-xs" placeholder="e.g. j.smith@company.com" />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs text-slate-400">Password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+            <Label className="text-xs text-muted-foreground block mb-1">Password</Label>
+            <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') handleSubmit(); }}
-              className="input-base w-full text-xs" placeholder="Min. 6 characters" />
+              className="text-xs" placeholder="Min. 6 characters" />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs text-slate-400">Linked IT Employee <span className="text-slate-600">(optional)</span></label>
+            <Label className="text-xs text-muted-foreground block mb-1">Employee</Label>
             <select
               value={employeeId}
               onChange={(e) => setEmployeeId(e.target.value)}
-              className="input-base w-full text-xs"
+              className="w-full h-8 rounded-md border border-input bg-transparent px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <option value="">— None —</option>
+              <option value="">— select —</option>
               {itEmployees.map((emp) => (
                 <option key={emp.id} value={emp.id}>{emp.name}{emp.email ? ` (${emp.email})` : ''}</option>
               ))}
             </select>
             {itEmployees.length === 0 && (
-              <p className="text-xs text-slate-600">No IT department employees found. Add employees with department "IT" first.</p>
+              <p className="text-xs text-muted-foreground">No IT department employees found. Add employees with department "IT" first.</p>
             )}
           </div>
           {error && <p className="text-xs text-red-400">{error}</p>}
         </div>
         <DialogFooter>
-          <button onClick={onClose} className="px-4 py-2 text-xs text-slate-400 hover:text-slate-200 rounded-lg transition-colors">
-            Cancel
-          </button>
-          <button onClick={handleSubmit} disabled={create.isPending}
-            className="px-4 py-2 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors disabled:opacity-40">
+          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+          <Button size="sm" className="bg-blue-600 hover:bg-blue-500 text-white" onClick={handleSubmit} disabled={create.isPending}>
             {create.isPending ? 'Creating…' : 'Create'}
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -249,30 +245,27 @@ function ChangePasswordDialog({ user, onClose }: { user: UserDto; onClose: () =>
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>Change Password</DialogTitle>
-          <DialogDescription>Set a new password for <span className="text-slate-200 font-medium">{user.username}</span>.</DialogDescription>
+          <DialogDescription>Set a new password for <span className="font-medium text-foreground">{user.username}</span>.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <label className="text-xs text-slate-400">New password</label>
-            <input autoFocus type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-              className="input-base w-full text-xs" placeholder="Min. 6 characters" />
+            <Label className="text-xs text-muted-foreground block mb-1">New password</Label>
+            <Input autoFocus type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+              className="text-xs" placeholder="Min. 6 characters" />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs text-slate-400">Confirm password</label>
-            <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)}
+            <Label className="text-xs text-muted-foreground block mb-1">Confirm password</Label>
+            <Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') handleSubmit(); }}
-              className="input-base w-full text-xs" placeholder="Repeat password" />
+              className="text-xs" placeholder="Repeat password" />
           </div>
           {error && <p className="text-xs text-red-400">{error}</p>}
         </div>
         <DialogFooter>
-          <button onClick={onClose} className="px-4 py-2 text-xs text-slate-400 hover:text-slate-200 rounded-lg transition-colors">
-            Cancel
-          </button>
-          <button onClick={handleSubmit} disabled={change.isPending}
-            className="px-4 py-2 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors disabled:opacity-40">
+          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+          <Button size="sm" className="bg-blue-600 hover:bg-blue-500 text-white" onClick={handleSubmit} disabled={change.isPending}>
             {change.isPending ? 'Saving…' : 'Save'}
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -294,7 +287,7 @@ function DeactivateAlert({ user, onClose }: { user: UserDto | null; onClose: () 
       <AlertDialogHeader>
         <AlertDialogTitle>Deactivate User</AlertDialogTitle>
         <AlertDialogDescription>
-          Deactivate <span className="text-slate-200 font-medium">{user?.username}</span>?
+          Deactivate <span className="font-medium text-foreground">{user?.username}</span>?
           They will no longer be able to log in. This can be reversed from the database if needed.
         </AlertDialogDescription>
       </AlertDialogHeader>
