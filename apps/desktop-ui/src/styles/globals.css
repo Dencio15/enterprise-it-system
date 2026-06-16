@@ -1,10 +1,18 @@
 @import url('https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap');
+@import "tw-animate-css";
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  /*
+   * Dark-only palette (matches the pre-shadcn theme exactly — HSL channel
+   * format so it stays compatible with tailwind.config.js's hsl(var(--x))
+   * color mappings). No .dark class variant yet: the app has always
+   * rendered dark by default. Phase 1 introduces a real ThemeProvider;
+   * a future light palette + .dark override can be added then.
+   */
   :root {
     --background: 222 47% 11%;
     --foreground: 210 40% 96%;
@@ -26,6 +34,28 @@
     --input: 217 33% 25%;
     --ring: 217 91% 60%;
     --radius: 0.75rem;
+    --chart-1: 217 91% 60%;
+    --chart-2: 160 60% 45%;
+    --chart-3: 38 92% 50%;
+    --chart-4: 280 65% 60%;
+    --chart-5: 340 75% 55%;
+    --sidebar: 222 47% 9%;
+    --sidebar-foreground: 210 40% 96%;
+    --sidebar-primary: 217 91% 60%;
+    --sidebar-primary-foreground: 222 47% 11%;
+    --sidebar-accent: 217 33% 20%;
+    --sidebar-accent-foreground: 210 40% 96%;
+    --sidebar-border: 217 33% 20%;
+    --sidebar-ring: 217 91% 60%;
+  }
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
   }
 }
 
