@@ -3,6 +3,7 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { Toaster } from 'sonner';
 import type { ReactNode } from 'react';
 import { ThemeProvider } from '@/components/theme/ThemeProvider';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -16,6 +17,7 @@ const queryClient = new QueryClient({
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider>
+      <TooltipProvider>
       <QueryClientProvider client={queryClient}>
         {children}
         <Toaster
@@ -27,6 +29,7 @@ export function Providers({ children }: { children: ReactNode }) {
         />
         <ReactQueryDevtools initialIsOpen={false} />
       </QueryClientProvider>
+      </TooltipProvider>
     </ThemeProvider>
   );
 }
