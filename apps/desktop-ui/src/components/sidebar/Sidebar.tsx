@@ -1,6 +1,18 @@
-import { NavLink } from 'react-router-dom';
-import { Monitor, Users, Package, LogOut, LayoutDashboard, ClipboardList, ShieldCheck, FileCheck, Settings } from 'lucide-react';
-import { useAuthStore } from '@/store/authStore';
+import { NavLink, useLocation } from 'react-router-dom';
+import type { LucideIcon } from 'lucide-react';
+import { Monitor, Users, Package, LayoutDashboard, ClipboardList, ShieldCheck, FileCheck, Settings } from 'lucide-react';
+import {
+  Sidebar as SidebarPrimitive,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from '@/components/ui/sidebar';
+import { NavUser } from '@/components/nav-user/NavUser';
 
 const navItems = [
   { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard'        },
@@ -13,48 +25,45 @@ const navItems = [
   { to: '/settings',  icon: Settings,        label: 'Settings'         },
 ];
 
-export function Sidebar() {
-  const { username, logout } = useAuthStore();
+function NavItem({ to, icon: Icon, label }: { to: string; icon: LucideIcon; label: string }) {
+  const { pathname } = useLocation();
+  const isActive = pathname === to || pathname.startsWith(`${to}/`);
 
   return (
-    <aside className="w-56 flex flex-col bg-surface-raised border-r border-slate-700/50">
-      <div className="px-4 py-5 border-b border-slate-700/50">
-        <span className="text-sm font-semibold text-slate-300 tracking-widest uppercase">
-          Enterprise IT
-        </span>
-      </div>
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild isActive={isActive} tooltip={label}>
+        <NavLink to={to}>
+          <Icon />
+          <span>{label}</span>
+        </NavLink>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
 
-      <nav className="flex-1 p-3 space-y-1">
-        {navItems.map(({ to, icon: Icon, label }) => (
-          <NavLink
-            key={to}
-            to={to}
-            className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
-                isActive
-                  ? 'bg-blue-600/20 text-blue-400'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700/40'
-              }`
-            }
-          >
-            <Icon size={16} />
-            {label}
-          </NavLink>
-        ))}
-      </nav>
-
-      <div className="p-3 border-t border-slate-700/50">
-        <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-500">
-          <span className="flex-1 truncate">{username}</span>
-          <button
-            onClick={logout}
-            title="Sign out"
-            className="p-1 rounded hover:text-slate-300 hover:bg-slate-700/40 transition-colors"
-          >
-            <LogOut size={14} />
-          </button>
+export function Sidebar() {
+  return (
+    <SidebarPrimitive collapsible="icon">
+      <SidebarHeader>
+        <div className="flex items-center gap-2 px-2 py-1.5">
+          <Monitor className="size-5 text-primary shrink-0" />
+          <span className="text-sm font-semibold tracking-widest uppercase truncate group-data-[collapsible=icon]:hidden">
+            Enterprise IT
+          </span>
         </div>
-      </div>
-    </aside>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {navItems.map((item) => <NavItem key={item.to} {...item} />)}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter>
+        <NavUser />
+      </SidebarFooter>
+    </SidebarPrimitive>
   );
 }
