@@ -2,6 +2,36 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+---
+
+## PROGRESS LOG (resume point — read this first)
+
+**Branch:** `phase-1-sidebar-navuser-themeprovider` (created from `phase-0-design-system-foundation`, which is already merged into history at commit `7c7d3dd`)
+
+**Execution mode:** Subagent-Driven Development (fresh implementer subagent per task, then spec-compliance reviewer subagent, then code-quality reviewer subagent — both reviews must pass before a task is marked done).
+
+**Status as of last save:**
+
+| Task | Status | Commit | Spec review | Quality review |
+|---|---|---|---|---|
+| 1. ExistsAsync exclusion param | ✅ DONE | `c6710aa` | ✅ pass (justified 3rd-file deviation in `CreateUserCommandHandler.cs` to fix a real compile break the plan missed) | ✅ pass, ready to merge |
+| 2. User.UpdateProfile domain method | ✅ DONE | `799cdd7` | ✅ pass | ✅ pass, ready to merge |
+| 3. UpdateProfileCommand + handler | ✅ DONE | `c04ed22` | ✅ pass | ✅ pass, ready to merge (minor non-blocking nit: `.Trim()` added here but not in sibling `CreateUserCommandHandler` — optional future consistency cleanup, not required) |
+| 4. PATCH /api/users/{id} endpoint | ⬜ NOT STARTED — next up | — | — | — |
+| 5. authStore.setUsername | ⬜ NOT STARTED | — | — | — |
+| 6. useUpdateProfile hook | ⬜ NOT STARTED | — | — | — |
+| 7. themeStore + ThemeProvider | ⬜ NOT STARTED | — | — | — |
+| 8. NavUser component | ⬜ NOT STARTED | — | — | — |
+| 9. Rewrite Sidebar.tsx | ⬜ NOT STARTED | — | — | — |
+| 10. Wire SidebarProvider/Inset into AppLayout | ⬜ NOT STARTED | — | — | — |
+| 11. ProfilePage + route | ⬜ NOT STARTED | — | — | — |
+
+**To resume:** checkout `phase-1-sidebar-navuser-themeprovider`, confirm `git log --oneline -5` shows `c04ed22` as the latest Phase-1 commit, then continue with **Task 4** below using the subagent-driven-development process (implementer subagent with Task 4's full text + context → spec reviewer → code-quality reviewer → mark done → Task 5 → ...). No code for Tasks 4–11 has been written yet — only the plan text below describes what to do.
+
+A parallel task tracker (TaskCreate/TaskUpdate, IDs #5–#15 mapping to Tasks 1–11) was also in use this session — recreate it if the tracker was reset, or just go off this table.
+
+---
+
 **Goal:** Replace the hand-rolled `Sidebar` with shadcn's icon-collapsible `Sidebar` primitives (built in Phase 0), add a `NavUser` dropdown (Settings/Profile/Logout) in its footer, add a minimal self-service `ProfilePage`, and scaffold a `ThemeProvider`/`themeStore` — no visible theme toggle yet (confirmed with user: light palette doesn't exist, so a toggle would be inert; ship the mechanism now, the toggle once light colors are designed).
 
 **Architecture:** Frontend-only UI swap plus one small backend addition (self-service username/email update, mirroring the existing `ChangePassword` command exactly). No schema changes, no migration. `Sidebar`/`AppLayout` are mechanically restructured to the shadcn `SidebarProvider`/`Sidebar`/`SidebarInset` shape; `NavUser` and `ProfilePage` are new, small, single-purpose components.
