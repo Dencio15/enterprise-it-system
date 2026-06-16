@@ -1,6 +1,5 @@
 import { Outlet } from 'react-router-dom';
-import { Sidebar } from '@/components/sidebar/Sidebar';
-import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { Sidebar, SidebarProvider } from '@/components/sidebar/Sidebar';
 import { useMachineHub } from '@/lib/signalr/machineHub';
 
 export function AppLayout() {
@@ -9,14 +8,9 @@ export function AppLayout() {
   return (
     <SidebarProvider>
       <Sidebar />
-      <SidebarInset>
-        <header className="flex items-center gap-2 border-b border-sidebar-border px-4 py-2">
-          <SidebarTrigger />
-        </header>
-        <div className="flex-1 overflow-auto p-6">
-          <Outlet />
-        </div>
-      </SidebarInset>
+      <main className="flex-1 overflow-auto">
+        <Outlet />
+      </main>
     </SidebarProvider>
   );
 }

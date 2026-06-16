@@ -47,6 +47,8 @@
     --sidebar-accent-foreground: 210 40% 96%;
     --sidebar-border: 217 33% 20%;
     --sidebar-ring: 217 91% 60%;
+    --sidebar-width: 14rem;
+    --sidebar-width-icon: 3.5rem;
   }
   * {
     @apply border-border outline-ring/50;
