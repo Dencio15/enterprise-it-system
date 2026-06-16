@@ -12,6 +12,10 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import type { CanvasLayoutDto, CanvasData } from '@enterprise-it/shared';
 
 export function MachinesPage() {
@@ -151,7 +155,7 @@ export function MachinesPage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-500">
+      <div className="flex items-center justify-center py-20 text-muted-foreground">
         <RefreshCw size={18} className="animate-spin mr-2" />
         Loading…
       </div>
@@ -164,8 +168,8 @@ export function MachinesPage() {
       <div className="flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
           <div>
-            <h1 className="text-lg font-semibold text-slate-100">Floor Plan</h1>
-            <p className="text-xs text-slate-500 mt-0.5">{machines.length} machines registered</p>
+            <h1 className="text-lg font-semibold text-foreground">Floor Plan</h1>
+            <p className="text-xs text-muted-foreground mt-0.5">{machines.length} machines registered</p>
           </div>
 
           {/* ── #2 Floor / layout selector ── */}
@@ -178,13 +182,13 @@ export function MachinesPage() {
                   localStorage.setItem('canvas:lastLayoutId', e.target.value);
                   setManageMode(false);
                 }}
-                className="appearance-none pl-3 pr-8 py-1.5 text-xs bg-slate-800 border border-slate-700/60 text-slate-200 rounded-lg cursor-pointer focus:outline-none focus:border-slate-500 hover:border-slate-600 transition-colors"
+                className="appearance-none pl-3 pr-8 py-1.5 text-xs bg-card border rounded-lg text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-ring transition-colors"
               >
                 {layouts.map((l) => (
                   <option key={l.id} value={l.id}>{l.department} — Floor {l.floor}</option>
                 ))}
               </select>
-              <ChevronDown size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+              <ChevronDown size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
             </div>
           )}
         </div>
@@ -192,47 +196,39 @@ export function MachinesPage() {
         <div className="flex items-center gap-2">
           {selectedLayout && (
             <>
-              <button
+              <Button
+                size="sm"
+                variant={manageMode ? 'default' : 'outline'}
                 onClick={() => setManageMode((v) => !v)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg border transition-colors ${
-                  manageMode
-                    ? 'bg-blue-600 text-white border-blue-500'
-                    : 'text-slate-400 hover:text-slate-200 bg-surface-raised border-slate-700/50 hover:border-slate-600'
-                }`}
+                className={cn(manageMode && 'bg-blue-600 hover:bg-blue-500 text-white')}
               >
                 {manageMode ? <Settings2 size={13} /> : <Eye size={13} />}
                 {manageMode ? 'Managing' : 'Manage'}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 text-muted-foreground hover:text-red-400 hover:bg-red-900/20"
                 onClick={() => { setDeleteError(''); setDeleteTarget(selectedLayout); }}
-                className="p-1.5 text-slate-600 hover:text-red-400 transition-colors rounded-lg hover:bg-red-900/20"
                 title="Delete current layout"
               >
                 <Trash2 size={13} />
-              </button>
+              </Button>
             </>
           )}
-          <button
-            onClick={() => setShowCreate(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 bg-surface-raised border border-slate-700/50 hover:border-slate-600 rounded-lg transition-colors"
-          >
-            <Plus size={13} />
-            New Layout
-          </button>
+          <Button variant="outline" size="sm" onClick={() => setShowCreate(true)}>
+            <Plus size={13} /> New Layout
+          </Button>
         </div>
       </div>
 
       {/* ── Canvas or empty state ── */}
       {layouts.length === 0 && !showCreate ? (
-        <div className="flex flex-col items-center justify-center flex-1 gap-3 text-slate-500">
+        <div className="flex flex-col items-center justify-center flex-1 gap-3 text-muted-foreground">
           <p className="text-sm">No floor plans yet.</p>
-          <button
-            onClick={() => setShowCreate(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"
-          >
-            <Plus size={13} />
-            Create first layout
-          </button>
+          <Button size="sm" className="bg-blue-600 hover:bg-blue-500 text-white" onClick={() => setShowCreate(true)}>
+            <Plus size={13} /> Create first layout
+          </Button>
         </div>
       ) : selectedLayout ? (
         <CanvasBoard
@@ -256,10 +252,10 @@ export function MachinesPage() {
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <label className="text-xs text-slate-400">Department</label>
-              <input
+              <Label className="text-xs">Department</Label>
+              <Input
                 autoFocus
-                className="input-base w-full text-xs"
+                className="text-xs"
                 placeholder="e.g. Engineering"
                 value={newDept}
                 onChange={(e) => setNewDept(e.target.value)}
@@ -267,9 +263,9 @@ export function MachinesPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs text-slate-400">Floor</label>
-              <input
-                className="input-base w-full text-xs"
+              <Label className="text-xs">Floor</Label>
+              <Input
+                className="text-xs"
                 type="number"
                 min={1}
                 value={newFloor}
@@ -278,19 +274,21 @@ export function MachinesPage() {
             </div>
           </div>
           <DialogFooter>
-            <button
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => { setShowCreate(false); setNewDept(''); setNewFloor('1'); }}
-              className="px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 rounded-lg transition-colors"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
+              size="sm"
               onClick={handleCreate}
               disabled={!newDept.trim() || createCanvas.isPending}
-              className="px-4 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors disabled:opacity-40"
+              className="bg-blue-600 hover:bg-blue-500 text-white"
             >
               {createCanvas.isPending ? 'Creating…' : 'Create'}
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -302,7 +300,7 @@ export function MachinesPage() {
             <AlertDialogTitle>Delete Layout</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to delete{' '}
-              <span className="text-slate-200 font-medium">
+              <span className="text-foreground font-medium">
                 {deleteTarget?.department} — Floor {deleteTarget?.floor}
               </span>
               ? This cannot be undone.
