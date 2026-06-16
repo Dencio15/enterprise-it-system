@@ -3,6 +3,7 @@ using EnterpriseIT.Application.Features.Users.ChangePassword;
 using EnterpriseIT.Application.Features.Users.Create;
 using EnterpriseIT.Application.Features.Users.Deactivate;
 using EnterpriseIT.Application.Features.Users.GetAll;
+using EnterpriseIT.Application.Features.Users.UpdateProfile;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,6 +17,7 @@ public class UsersController(ISender sender) : ControllerBase
 {
     public record CreateUserRequest(string Username, string Email, string Password, Guid? EmployeeId);
     public record ChangePasswordRequest(string NewPassword);
+    public record UpdateProfileRequest(string Username, string Email);
 
     [HttpGet]
     public async Task<IActionResult> GetAll(CancellationToken ct)
@@ -58,6 +60,19 @@ public class UsersController(ISender sender) : ControllerBase
             return error.Contains("not found") ? NotFound(new { error }) : BadRequest(new { error });
         }
         return NoContent();
+    }
+
+    [HttpPatch("{id:guid}")]
+    public async Task<IActionResult> UpdateProfile(Guid id, [FromBody] UpdateProfileRequest body, CancellationToken ct)
+    {
+        var requestedById = GetCallerId();
+        var result = await sender.Send(new UpdateProfileCommand(id, body.Username, body.Email, requestedById), ct);
+        if (result.IsFailed)
+        {
+            var error = result.Errors[0].Message;
+            return error.Contains("not found") ? NotFound(new { error }) : BadRequest(new { error });
+        }
+        return Ok(result.Value);
     }
 
     private Guid? GetCallerId()
