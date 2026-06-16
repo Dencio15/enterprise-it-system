@@ -14,6 +14,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Inventory> Inventory => Set<Inventory>();
     public DbSet<CanvasLayout> CanvasLayouts => Set<CanvasLayout>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<Form> Forms => Set<Form>();
+    public DbSet<UserSettings> UserSettings => Set<UserSettings>();
+    public DbSet<FormActionToken> FormActionTokens => Set<FormActionToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

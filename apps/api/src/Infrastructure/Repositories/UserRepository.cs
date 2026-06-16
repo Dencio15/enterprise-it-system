@@ -8,10 +8,13 @@ namespace EnterpriseIT.Infrastructure.Repositories;
 public class UserRepository(AppDbContext db) : IUserRepository
 {
     public async Task<IReadOnlyList<User>> GetAllAsync(CancellationToken ct = default) =>
-        await db.Users.OrderBy(u => u.CreatedAt).ToListAsync(ct);
+        await db.Users.Include(u => u.Employee).OrderBy(u => u.CreatedAt).ToListAsync(ct);
 
     public Task<User?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
         db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
+
+    public Task<User?> GetByIdWithEmployeeAsync(Guid id, CancellationToken ct = default) =>
+        db.Users.Include(u => u.Employee).FirstOrDefaultAsync(u => u.Id == id, ct);
 
     public Task<User?> GetByUsernameAsync(string username, CancellationToken ct = default) =>
         db.Users.FirstOrDefaultAsync(u => u.Username == username, ct);

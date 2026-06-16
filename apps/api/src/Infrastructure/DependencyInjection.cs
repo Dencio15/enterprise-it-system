@@ -19,6 +19,11 @@ public static class DependencyInjection
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IPasswordHasher, PasswordHasher>();
         services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<IFormRepository, FormRepository>();
+        services.AddScoped<IUserSettingsRepository, UserSettingsRepository>();
+        services.AddScoped<IFormActionTokenRepository, FormActionTokenRepository>();
+        services.AddScoped<IEmailService, MailKitEmailService>();
+        services.AddScoped<IPdfService, QuestPdfService>();
         return services;
     }
 }

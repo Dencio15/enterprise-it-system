@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -32,6 +34,29 @@
     @apply w-full px-3 py-2 text-sm bg-surface border border-slate-700 rounded-lg text-slate-200
            placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30
            transition-colors;
+  }
+
+  /* Tiptap rich text editor */
+  .prose-editor p { @apply mb-2 text-slate-200; }
+  .prose-editor p:last-child { @apply mb-0; }
+  .prose-editor h1 { @apply text-lg font-bold text-slate-100 mb-2 mt-4; }
+  .prose-editor h2 { @apply text-base font-semibold text-slate-100 mb-2 mt-4; }
+  .prose-editor strong { @apply font-semibold text-slate-100; }
+  .prose-editor em { @apply italic; }
+  .prose-editor s { @apply line-through text-slate-400; }
+  .prose-editor ul { @apply list-disc pl-5 mb-2 space-y-0.5; }
+  .prose-editor ol { @apply list-decimal pl-5 mb-2 space-y-0.5; }
+  .prose-editor li { @apply text-slate-200; }
+  .prose-editor hr { @apply border-slate-700 my-3; }
+  .prose-editor img { @apply max-w-full rounded-lg my-3 border border-slate-700/50; }
+
+  .signature-font {
+    font-family: 'Dancing Script', Georgia, cursive;
+    font-weight: 700;
+  }
+  .prose-editor p.is-empty::before {
+    content: attr(data-placeholder);
+    @apply text-slate-600 pointer-events-none float-left h-0;
   }
 }
 

@@ -9,16 +9,25 @@ namespace EnterpriseIT.Application.Features.Employees.Create;
 public class CreateEmployeeCommandHandler(IEmployeeRepository repo, IAuditService audit)
     : IRequestHandler<CreateEmployeeCommand, Result<EmployeeDto>>
 {
-    public async Task<Result<EmployeeDto>> Handle(CreateEmployeeCommand request, CancellationToken ct)
+    public async Task<Result<EmployeeDto>> Handle(CreateEmployeeCommand r, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(request.Name))
-            return Result.Fail<EmployeeDto>("Name is required.");
+        if (string.IsNullOrWhiteSpace(r.FirstName))
+            return Result.Fail<EmployeeDto>("First name is required.");
+        if (string.IsNullOrWhiteSpace(r.LastName))
+            return Result.Fail<EmployeeDto>("Last name is required.");
+        if (string.IsNullOrWhiteSpace(r.Email))
+            return Result.Fail<EmployeeDto>("Email is required.");
 
-        var employee = Employee.Create(request.Name.Trim(), request.Department?.Trim(), request.Email?.Trim());
+        var employee = Employee.Create(
+            r.FirstName, r.LastName, r.Email,
+            r.Role, r.Status, r.Position, r.Department,
+            r.SalaryType, r.SalaryRate, r.CommissionRate,
+            r.HireDate, r.TerminationDate, r.Notes);
+
         await repo.AddAsync(employee, ct);
         await repo.SaveChangesAsync(ct);
         await audit.LogAsync("Employee", "Created", employee.Id, null, $"name={employee.Name}", ct);
 
-        return Result.Ok(new EmployeeDto(employee.Id, employee.Name, employee.Department, employee.Email, employee.CreatedAt));
+        return Result.Ok(employee.ToDto());
     }
 }

@@ -1,14 +1,16 @@
 import { NavLink } from 'react-router-dom';
-import { Monitor, Users, Package, LogOut, LayoutDashboard, ClipboardList, ShieldCheck } from 'lucide-react';
+import { Monitor, Users, Package, LogOut, LayoutDashboard, ClipboardList, ShieldCheck, FileCheck, Settings } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 
 const navItems = [
-  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/machines',  icon: Monitor,         label: 'Machines'  },
-  { to: '/employees', icon: Users,           label: 'Employees' },
-  { to: '/inventory', icon: Package,         label: 'Inventory' },
-  { to: '/tasks',     icon: ClipboardList,   label: 'Tasks'     },
-  { to: '/users',     icon: ShieldCheck,     label: 'Users'     },
+  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard'        },
+  { to: '/machines',  icon: Monitor,         label: 'Machines'         },
+  { to: '/employees', icon: Users,           label: 'Employees'        },
+  { to: '/inventory', icon: Package,         label: 'Inventory'        },
+  { to: '/tasks',     icon: ClipboardList,   label: 'Tasks'            },
+  { to: '/users',     icon: ShieldCheck,     label: 'Users'            },
+  { to: '/forms',     icon: FileCheck,       label: 'Forms & Approvals'},
+  { to: '/settings',  icon: Settings,        label: 'Settings'         },
 ];
 
 export function Sidebar() {

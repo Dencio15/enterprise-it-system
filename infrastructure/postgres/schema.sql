@@ -138,3 +138,35 @@ CREATE INDEX        IF NOT EXISTS idx_tasks_machine        ON tasks(machine_id);
 CREATE INDEX        IF NOT EXISTS idx_inventory_machine    ON inventory(assigned_machine_id);
 CREATE INDEX        IF NOT EXISTS idx_audit_ts             ON audit_logs(performed_at DESC);
 CREATE INDEX        IF NOT EXISTS idx_audit_entity         ON audit_logs(entity_type, entity_id);
+
+-- ─────────────────────────────────────────────
+-- USER SETTINGS
+-- ─────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS user_settings (
+    user_id        UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    gmail_sender   VARCHAR(255),
+    gmail_app_pass VARCHAR(255),
+    updated_at     TIMESTAMPTZ DEFAULT now()
+);
+
+-- ─────────────────────────────────────────────
+-- FORMS
+-- ─────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS forms (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    type          VARCHAR(50) NOT NULL,   -- hardware_request | software_request | leave_request | custom
+    title         VARCHAR(255) NOT NULL,
+    status        VARCHAR(20) NOT NULL DEFAULT 'Draft',  -- Draft | PendingApproval | Approved | Rejected | Completed
+    payload       JSONB NOT NULL DEFAULT '{}',
+    employee_id   UUID REFERENCES employees(id) ON DELETE SET NULL,
+    created_by    UUID NOT NULL REFERENCES users(id),
+    approval_note TEXT,
+    requested_at  TIMESTAMPTZ,
+    decided_at    TIMESTAMPTZ,
+    completed_at  TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ DEFAULT now(),
+    updated_at    TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_forms_status  ON forms(status);
+CREATE INDEX IF NOT EXISTS idx_forms_created ON forms(created_by);

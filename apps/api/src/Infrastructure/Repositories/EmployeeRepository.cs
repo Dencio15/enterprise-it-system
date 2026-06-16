@@ -8,7 +8,7 @@ namespace EnterpriseIT.Infrastructure.Repositories;
 public class EmployeeRepository(AppDbContext db) : IEmployeeRepository
 {
     public async Task<IReadOnlyList<Employee>> GetAllAsync(CancellationToken ct = default) =>
-        await db.Employees.OrderBy(e => e.Name).ToListAsync(ct);
+        await db.Employees.OrderBy(e => e.LastName).ThenBy(e => e.FirstName).ToListAsync(ct);
 
     public Task<Employee?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
         db.Employees.FindAsync([id], ct).AsTask();

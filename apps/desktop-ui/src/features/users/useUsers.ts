@@ -17,7 +17,7 @@ export function useCreateUser() {
   const token = useAuthStore((s) => s.token);
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { username: string; email: string; password: string }) =>
+    mutationFn: (body: { username: string; email: string; password: string; employeeId?: string | null }) =>
       request<UserDto>('/api/users', { method: 'POST', body: JSON.stringify(body) }, token),
     onSuccess: (u) => {
       qc.invalidateQueries({ queryKey: ['users'] });

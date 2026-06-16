@@ -14,7 +14,7 @@ namespace EnterpriseIT.Api.Controllers;
 [Route("api/users")]
 public class UsersController(ISender sender) : ControllerBase
 {
-    public record CreateUserRequest(string Username, string Email, string Password);
+    public record CreateUserRequest(string Username, string Email, string Password, Guid? EmployeeId);
     public record ChangePasswordRequest(string NewPassword);
 
     [HttpGet]
@@ -28,7 +28,7 @@ public class UsersController(ISender sender) : ControllerBase
     public async Task<IActionResult> Create([FromBody] CreateUserRequest body, CancellationToken ct)
     {
         var requestedById = GetCallerId();
-        var result = await sender.Send(new CreateUserCommand(body.Username, body.Email, body.Password, requestedById), ct);
+        var result = await sender.Send(new CreateUserCommand(body.Username, body.Email, body.Password, body.EmployeeId, requestedById), ct);
         if (result.IsFailed)
             return BadRequest(new { error = result.Errors[0].Message });
         return Ok(result.Value);

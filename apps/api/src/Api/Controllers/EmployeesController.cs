@@ -31,7 +31,13 @@ public class EmployeesController(ISender sender) : ControllerBase
     [HttpPut("/api/employees/{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateEmployeeBody body, CancellationToken ct)
     {
-        var result = await sender.Send(new UpdateEmployeeCommand(id, body.Name, body.Department, body.Email), ct);
+        var result = await sender.Send(new UpdateEmployeeCommand(
+            id,
+            body.FirstName, body.LastName, body.Email,
+            body.Role, body.Status, body.Position, body.Department,
+            body.SalaryType, body.SalaryRate, body.CommissionRate,
+            body.HireDate, body.TerminationDate, body.Notes, body.IsActive), ct);
+
         if (result.IsFailed)
             return result.Errors[0].Message == "Employee not found." ? NotFound() : BadRequest(new { error = result.Errors[0].Message });
         return Ok(result.Value);
@@ -47,4 +53,18 @@ public class EmployeesController(ISender sender) : ControllerBase
     }
 }
 
-public record UpdateEmployeeBody(string Name, string? Department, string? Email);
+public record UpdateEmployeeBody(
+    string FirstName,
+    string LastName,
+    string Email,
+    string? Role,
+    string? Status,
+    string? Position,
+    string? Department,
+    string? SalaryType,
+    decimal? SalaryRate,
+    decimal? CommissionRate,
+    DateOnly? HireDate,
+    DateOnly? TerminationDate,
+    string? Notes,
+    bool IsActive);

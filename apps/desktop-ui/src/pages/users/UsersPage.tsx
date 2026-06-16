@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Plus, KeyRound, UserX, ShieldCheck, RefreshCw, Users } from 'lucide-react';
 import { useUsers, useCreateUser, useDeactivateUser, useChangePassword } from '@/features/users/useUsers';
+import { useEmployees } from '@/features/employees/useEmployees';
 import { useAuthStore } from '@/store/authStore';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
@@ -78,6 +79,9 @@ export function UsersPage() {
                         <span className="text-[10px] px-1.5 py-0.5 rounded border bg-blue-900/40 text-blue-400 border-blue-700/40">you</span>
                       )}
                     </div>
+                    {u.employeeName && (
+                      <p className="text-[10px] text-slate-500 mt-0.5">{u.employeeName}</p>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-slate-400 text-xs">{u.email}</td>
                   <td className="px-4 py-3">
@@ -140,16 +144,25 @@ export function UsersPage() {
 // ── Create user dialog ─────────────────────────────────────────────────────────
 function CreateUserDialog({ onClose }: { onClose: () => void }) {
   const create = useCreateUser();
-  const [username, setUsername] = useState('');
-  const [email, setEmail]       = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError]       = useState('');
+  const { data: allEmployees = [] } = useEmployees();
+  const itEmployees = allEmployees.filter((e) => e.department?.toLowerCase() === 'it');
+
+  const [username, setUsername]     = useState('');
+  const [email, setEmail]           = useState('');
+  const [password, setPassword]     = useState('');
+  const [employeeId, setEmployeeId] = useState<string>('');
+  const [error, setError]           = useState('');
 
   async function handleSubmit() {
     setError('');
     if (!username.trim() || !email.trim() || !password) { setError('All fields are required.'); return; }
     try {
-      await create.mutateAsync({ username: username.trim(), email: email.trim(), password });
+      await create.mutateAsync({
+        username: username.trim(),
+        email: email.trim(),
+        password,
+        employeeId: employeeId || null,
+      });
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to create user');
@@ -161,7 +174,7 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>New User</DialogTitle>
-          <DialogDescription>Create a new login account.</DialogDescription>
+          <DialogDescription>Create a new login account and link it to an IT employee.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
@@ -179,6 +192,22 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') handleSubmit(); }}
               className="input-base w-full text-xs" placeholder="Min. 6 characters" />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs text-slate-400">Linked IT Employee <span className="text-slate-600">(optional)</span></label>
+            <select
+              value={employeeId}
+              onChange={(e) => setEmployeeId(e.target.value)}
+              className="input-base w-full text-xs"
+            >
+              <option value="">— None —</option>
+              {itEmployees.map((emp) => (
+                <option key={emp.id} value={emp.id}>{emp.name}{emp.email ? ` (${emp.email})` : ''}</option>
+              ))}
+            </select>
+            {itEmployees.length === 0 && (
+              <p className="text-xs text-slate-600">No IT department employees found. Add employees with department "IT" first.</p>
+            )}
           </div>
           {error && <p className="text-xs text-red-400">{error}</p>}
         </div>

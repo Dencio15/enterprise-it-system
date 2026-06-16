@@ -11,8 +11,9 @@ public class GetUsersQueryHandler(IUserRepository repo)
     public async Task<Result<IReadOnlyList<UserDto>>> Handle(GetUsersQuery request, CancellationToken ct)
     {
         var users = await repo.GetAllAsync(ct);
-        var dtos = users.Select(u => new UserDto(u.Id, u.Username, u.Email, u.IsActive, u.CreatedAt))
-                        .ToList();
+        var dtos = users
+            .Select(u => new UserDto(u.Id, u.Username, u.Email, u.IsActive, u.EmployeeId, u.Employee?.Name, u.CreatedAt))
+            .ToList();
         return Result.Ok<IReadOnlyList<UserDto>>(dtos);
     }
 }

@@ -3,6 +3,8 @@ export interface User {
   username: string;
   email: string;
   isActive: boolean;
+  employeeId: string | null;
+  employeeName: string | null;
   createdAt: string;
 }
 
