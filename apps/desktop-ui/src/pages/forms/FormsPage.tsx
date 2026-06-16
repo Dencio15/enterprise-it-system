@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import {
-  FileCheck, Plus, Pencil, Trash2, RefreshCw, X, Send,
+  FileCheck, Plus, Pencil, Trash2, RefreshCw, Send,
   CheckCircle2, XCircle, ChevronDown, ChevronUp, FileText,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -11,6 +11,17 @@ import {
 } from '@/features/forms/useForms';
 import { useEmployees } from '@/features/employees/useEmployees';
 import { FormComposer } from '@/features/forms/FormComposer';
+import {
+  Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
+} from '@/components/ui/table';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Textarea } from '@/components/ui/textarea';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+} from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -25,7 +36,7 @@ const STATUS_LABELS: Record<FormStatus, string> = {
 };
 
 const STATUS_COLORS: Record<FormStatus, string> = {
-  Draft: 'bg-slate-700/60 text-slate-300',
+  Draft: 'bg-muted text-muted-foreground border-border',
   PendingApproval: 'bg-amber-900/40 text-amber-400 border border-amber-700/40',
   Approved: 'bg-emerald-900/40 text-emerald-400 border border-emerald-700/40',
   Rejected: 'bg-red-900/40 text-red-400 border border-red-700/40',
@@ -44,7 +55,7 @@ const ALL_STATUSES: Array<FormStatus | 'All'> = ['All', 'Draft', 'PendingApprova
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function FormsPage() {
-  const { data: forms, isLoading, isError, refetch } = useForms();
+  const { data: forms, isLoading, isError, refetch, isFetching } = useForms();
   const { data: employees = [] } = useEmployees();
   const create  = useCreateForm();
   const update  = useUpdateForm();
@@ -168,85 +179,109 @@ export function FormsPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-lg font-semibold text-slate-100">Forms & Approvals</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{filtered.length} / {forms?.length ?? 0} forms</p>
+          <h1 className="text-lg font-semibold text-foreground">Forms &amp; Approvals</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">{filtered.length} / {forms?.length ?? 0} forms</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => refetch()} className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 bg-surface-raised border border-slate-700/50 hover:border-slate-600 rounded-lg transition-colors">
-            <RefreshCw size={12} /> Refresh
-          </button>
-          <button onClick={() => setComposing('new')} className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-200 bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors">
-            <Plus size={12} /> New Form
-          </button>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}
+            className="flex items-center gap-2 text-xs">
+            <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} /> Refresh
+          </Button>
+          <Button size="sm" onClick={() => setComposing('new')}
+            className="flex items-center gap-2 text-xs bg-blue-600 hover:bg-blue-500 text-white">
+            <Plus size={13} /> New Form
+          </Button>
         </div>
       </div>
 
       {/* Status tabs */}
-      <div className="flex gap-1 mb-4 flex-wrap">
-        {ALL_STATUSES.map((s) => (
-          <button
-            key={s}
-            onClick={() => setStatusFilter(s)}
-            className={`px-3 py-1 text-xs rounded-lg transition-colors ${statusFilter === s ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-200 bg-surface-raised border border-slate-700/50'}`}
-          >
-            {s === 'All' ? 'All' : STATUS_LABELS[s as FormStatus]}
-            {s !== 'All' && (
-              <span className="ml-1.5 text-slate-500">{(forms ?? []).filter((f) => f.status === s).length}</span>
-            )}
-          </button>
-        ))}
-      </div>
+      <Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as FormStatus | 'All')} className="mb-4">
+        <TabsList className="flex flex-wrap h-auto gap-1 bg-transparent p-0">
+          {ALL_STATUSES.map((s) => (
+            <TabsTrigger key={s} value={s}
+              className="text-xs px-3 py-1 h-auto rounded-lg data-[state=active]:bg-card data-[state=active]:shadow-sm">
+              {s === 'All' ? 'All' : STATUS_LABELS[s as FormStatus]}
+              {s !== 'All' && (
+                <span className="ml-1.5 text-muted-foreground">
+                  {(forms ?? []).filter((f) => f.status === s).length}
+                </span>
+              )}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
       {/* Loading / error / empty */}
-      {isLoading && <div className="flex items-center justify-center py-20 text-slate-500"><RefreshCw size={18} className="animate-spin mr-2" /> Loading…</div>}
-      {isError   && <div className="flex flex-col items-center justify-center py-20 gap-2 text-slate-500"><FileCheck size={32} className="text-slate-700" /><p className="text-sm">Failed to load forms.</p></div>}
+      {isLoading && (
+        <div className="flex items-center justify-center py-20 text-muted-foreground">
+          <RefreshCw size={18} className="animate-spin mr-2" /> Loading…
+        </div>
+      )}
+      {isError && (
+        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
+          <FileCheck size={32} className="text-muted-foreground/40" />
+          <p className="text-sm">Failed to load forms.</p>
+        </div>
+      )}
       {!isLoading && !isError && (forms?.length ?? 0) === 0 && (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-slate-500">
-          <FileCheck size={32} className="text-slate-700" />
+        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
+          <FileCheck size={32} className="text-muted-foreground/40" />
           <p className="text-sm">No forms yet.</p>
-          <button onClick={() => setComposing('new')} className="text-xs text-blue-400 hover:text-blue-300 underline">Create the first one</button>
+          <button onClick={() => setComposing('new')} className="text-xs text-blue-400 hover:text-blue-300 underline">
+            Create the first one
+          </button>
         </div>
       )}
 
       {/* Table */}
       {!isLoading && !isError && (forms?.length ?? 0) > 0 && (
-        <div className="bg-surface-raised border border-slate-700/50 rounded-xl overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-700/50 text-left text-xs text-slate-500 uppercase tracking-wider">
+        <div className="bg-card rounded-xl overflow-hidden ring-1 ring-foreground/10">
+          <Table>
+            <TableHeader>
+              <TableRow className="border-b border text-left">
                 <SortTh label="Title"   col="title"     active={sortCol} asc={sortAsc} onSort={toggleSort} />
                 <SortTh label="Type"    col="type"      active={sortCol} asc={sortAsc} onSort={toggleSort} />
                 <SortTh label="Status"  col="status"    active={sortCol} asc={sortAsc} onSort={toggleSort} />
-                <th className="px-4 py-3">Employee</th>
+                <TableHead className="px-4 py-3 text-xs uppercase tracking-wider">Employee</TableHead>
                 <SortTh label="Created" col="createdAt" active={sortCol} asc={sortAsc} onSort={toggleSort} />
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
+                <TableHead className="px-4 py-3 text-xs uppercase tracking-wider text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500">No forms match the selected filter.</td></tr>
+                <TableRow>
+                  <TableCell colSpan={6} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                    No forms match the selected filter.
+                  </TableCell>
+                </TableRow>
               ) : filtered.map((form) => (
-                <tr key={form.id} className="border-b border-slate-700/30 last:border-0 hover:bg-slate-800/30 transition-colors">
-                  <td className="px-4 py-3">
-                    <span className="text-slate-200 font-medium">{form.title}</span>
+                <TableRow key={form.id} className="border-b border last:border-0 hover:bg-muted transition-colors">
+                  <TableCell className="px-4 py-3">
+                    <span className="text-foreground font-medium">{form.title}</span>
                     {form.approvedByName && (
-                      <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
+                      <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
                         Approved by <span className="signature-font text-emerald-400 text-sm">{form.approvedByName}</span>
                       </p>
                     )}
                     {form.approvalNote && !form.approvedByName && (
-                      <p className="text-xs text-slate-500 mt-0.5 truncate max-w-xs">Note: {form.approvalNote}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5 truncate max-w-xs">Note: {form.approvalNote}</p>
                     )}
-                  </td>
-                  <td className="px-4 py-3 text-slate-400 text-xs">{TYPE_LABELS[form.type] ?? form.type}</td>
-                  <td className="px-4 py-3">
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_COLORS[form.status]}`}>
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-muted-foreground text-xs">
+                    {TYPE_LABELS[form.type] ?? form.type}
+                  </TableCell>
+                  <TableCell className="px-4 py-3">
+                    <Badge className={cn('rounded-full h-auto border text-xs px-2 py-0.5', STATUS_COLORS[form.status])}>
                       {STATUS_LABELS[form.status]}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-slate-400 text-xs">{form.employeeName ?? '—'}</td>
-                  <td className="px-4 py-3 text-slate-500 text-xs">{new Date(form.createdAt).toLocaleDateString()}</td>
-                  <td className="px-4 py-3">
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-muted-foreground text-xs">
+                    {form.employeeName ?? '—'}
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-muted-foreground text-xs">
+                    {new Date(form.createdAt).toLocaleDateString()}
+                  </TableCell>
+                  <TableCell className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
                       {/* View PDF — available for any non-Draft form */}
                       {form.status !== 'Draft' && (
@@ -266,84 +301,109 @@ export function FormsPage() {
                             onClick={() => handleSubmit(form)}
                             className={form.employeeId ? 'hover:text-amber-400 hover:bg-amber-500/10' : 'opacity-40 cursor-not-allowed'}
                           />
-                          <ActionBtn icon={<Trash2 size={13} />} title="Delete" onClick={() => { setActionModal({ type: 'delete', form }); setActionNote(''); }} className="hover:text-red-400 hover:bg-red-500/10" />
+                          <ActionBtn
+                            icon={<Trash2 size={13} />}
+                            title="Delete"
+                            onClick={() => { setActionModal({ type: 'delete', form }); setActionNote(''); }}
+                            className="hover:text-red-400 hover:bg-red-500/10"
+                          />
                         </>
                       )}
                       {form.status === 'PendingApproval' && (
                         <>
-                          <ActionBtn icon={<CheckCircle2 size={13} />} title="Approve" onClick={() => { setActionModal({ type: 'approve', form }); setActionNote(''); }} className="hover:text-emerald-400 hover:bg-emerald-500/10" />
-                          <ActionBtn icon={<XCircle size={13} />} title="Reject" onClick={() => { setActionModal({ type: 'reject', form }); setActionNote(''); }} className="hover:text-red-400 hover:bg-red-500/10" />
+                          <ActionBtn
+                            icon={<CheckCircle2 size={13} />}
+                            title="Approve"
+                            onClick={() => { setActionModal({ type: 'approve', form }); setActionNote(''); }}
+                            className="hover:text-emerald-400 hover:bg-emerald-500/10"
+                          />
+                          <ActionBtn
+                            icon={<XCircle size={13} />}
+                            title="Reject"
+                            onClick={() => { setActionModal({ type: 'reject', form }); setActionNote(''); }}
+                            className="hover:text-red-400 hover:bg-red-500/10"
+                          />
                         </>
                       )}
                     </div>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
 
       {/* Approve / Reject / Delete modal */}
-      {actionModal && (
-        <Modal
-          title={actionModal.type === 'approve' ? 'Approve Form' : actionModal.type === 'reject' ? 'Reject Form' : 'Delete Form'}
-          onClose={() => { setActionModal(null); setActionNote(''); }}
-        >
-          {actionModal.type === 'delete' ? (
-            <p className="text-sm text-slate-300 mb-5">
-              Delete <span className="font-semibold text-slate-100">"{actionModal.form.title}"</span>? This cannot be undone.
-            </p>
-          ) : (
-            <>
-              <p className="text-sm text-slate-300 mb-3">
-                {actionModal.type === 'approve' ? 'Approve' : 'Reject'}{' '}
-                <span className="font-semibold text-slate-100">"{actionModal.form.title}"</span>?
+      <Dialog open={!!actionModal} onOpenChange={(open) => { if (!open) { setActionModal(null); setActionNote(''); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {actionModal?.type === 'approve' ? 'Approve Form' :
+               actionModal?.type === 'reject'  ? 'Reject Form'  : 'Delete Form'}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            {actionModal?.type === 'delete' ? (
+              <p className="text-sm text-muted-foreground">
+                Delete <span className="font-semibold text-foreground">"{actionModal.form.title}"</span>? This cannot be undone.
               </p>
-              <div className="mb-3">
-                <label className="block text-xs text-slate-400 mb-1">Note (optional)</label>
-                <textarea rows={3} value={actionNote} onChange={(e) => setActionNote(e.target.value)} className="input-base resize-none" placeholder="Add a note for the requester…" />
-              </div>
-            </>
-          )}
-          <div className="flex justify-end gap-2 mt-5">
-            <button onClick={() => { setActionModal(null); setActionNote(''); }} className="px-4 py-2 text-xs text-slate-400 hover:text-slate-200 rounded-lg transition-colors">Cancel</button>
-            <button
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  {actionModal?.type === 'approve' ? 'Approve' : 'Reject'}{' '}
+                  <span className="font-semibold text-foreground">"{actionModal?.form.title}"</span>?
+                </p>
+                <div>
+                  <label className="block text-xs text-muted-foreground mb-1">Note (optional)</label>
+                  <Textarea
+                    className="resize-none"
+                    rows={3}
+                    value={actionNote}
+                    onChange={(e) => setActionNote(e.target.value)}
+                    placeholder="Add a note for the requester…"
+                  />
+                </div>
+              </>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" size="sm" onClick={() => { setActionModal(null); setActionNote(''); }}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
               onClick={handleAction}
               disabled={actionBusy}
-              className={`px-4 py-2 text-xs text-white rounded-lg transition-colors disabled:opacity-50 ${
-                actionModal.type === 'approve' ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-red-600 hover:bg-red-500'
-              }`}
+              className={actionModal?.type === 'approve'
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                : 'bg-red-600 hover:bg-red-500 text-white'}
             >
-              {actionBusy ? 'Processing…' : actionModal.type === 'approve' ? 'Approve' : actionModal.type === 'reject' ? 'Reject' : 'Delete'}
-            </button>
-          </div>
-        </Modal>
-      )}
+              {actionBusy
+                ? 'Processing…'
+                : actionModal?.type === 'approve'
+                  ? 'Approve'
+                  : actionModal?.type === 'reject'
+                    ? 'Reject'
+                    : 'Delete'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* PDF Viewer Dialog */}
-      {pdfUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="bg-surface-raised border border-slate-700 rounded-xl shadow-2xl w-full max-w-4xl h-[85vh] flex flex-col">
-            <div className="flex items-center justify-between px-5 py-3 border-b border-slate-700">
-              <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                <FileText size={14} className="text-blue-400" /> Form PDF
-              </h2>
-              <button
-                onClick={() => { URL.revokeObjectURL(pdfUrl); setPdfUrl(null); }}
-                className="text-slate-500 hover:text-slate-300 transition-colors"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <iframe
-              src={pdfUrl}
-              className="flex-1 w-full rounded-b-xl"
-              title="Form PDF"
-            />
-          </div>
-        </div>
-      )}
+      <Dialog open={!!pdfUrl} onOpenChange={(open) => {
+        if (!open && pdfUrl) { URL.revokeObjectURL(pdfUrl); setPdfUrl(null); }
+      }}>
+        <DialogContent className="max-w-4xl h-[90vh] flex flex-col gap-0 p-0 overflow-hidden">
+          <DialogHeader className="px-4 pt-4 pb-2 shrink-0">
+            <DialogTitle className="flex items-center gap-2">
+              <FileText size={14} className="text-blue-400" /> Form Preview
+            </DialogTitle>
+          </DialogHeader>
+          <iframe src={pdfUrl ?? ''} className="flex-1 w-full rounded-b-xl" title="Form PDF" />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -352,37 +412,27 @@ export function FormsPage() {
 
 function ActionBtn({ icon, title, onClick, className = '' }: { icon: React.ReactNode; title: string; onClick: () => void; className?: string }) {
   return (
-    <button title={title} onClick={onClick} className={`p-1.5 text-slate-500 hover:text-slate-200 hover:bg-slate-700/50 rounded transition-colors ${className}`}>
+    <Button variant="ghost" size="icon" title={title} onClick={onClick}
+      className={cn('h-7 w-7 text-muted-foreground', className)}>
       {icon}
-    </button>
+    </Button>
   );
 }
 
 function SortTh({ label, col, active, asc, onSort }: { label: string; col: SortCol; active: SortCol; asc: boolean; onSort: (c: SortCol) => void }) {
   const isActive = col === active;
   return (
-    <th className="px-4 py-3 cursor-pointer select-none hover:text-slate-300 transition-colors" onClick={() => onSort(col)}>
+    <TableHead
+      className="cursor-pointer select-none px-4 py-3 text-xs uppercase tracking-wider hover:text-foreground transition-colors"
+      onClick={() => onSort(col)}
+    >
       <span className="flex items-center gap-1">
         {label}
-        <span className="text-slate-600">
+        <span className="text-muted-foreground/40">
           {isActive ? (asc ? <ChevronUp size={11} /> : <ChevronDown size={11} />) : <ChevronUp size={11} className="opacity-20" />}
         </span>
       </span>
-    </th>
-  );
-}
-
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-      <div className="bg-surface-raised border border-slate-700 rounded-xl shadow-2xl w-full max-w-md mx-4 p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-semibold text-slate-100">{title}</h2>
-          <button onClick={onClose} className="text-slate-500 hover:text-slate-300 transition-colors"><X size={16} /></button>
-        </div>
-        {children}
-      </div>
-    </div>
+    </TableHead>
   );
 }
 
