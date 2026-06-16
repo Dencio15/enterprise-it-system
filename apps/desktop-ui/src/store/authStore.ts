@@ -8,6 +8,7 @@ interface AuthState {
   isAuthenticated: boolean;
   login: (token: string, username: string) => void;
   logout: () => void;
+  setUsername: (username: string) => void;
 }
 
 function parseJwtUserId(token: string): string | null {
@@ -30,6 +31,7 @@ export const useAuthStore = create<AuthState>()(
         set({ token, userId: parseJwtUserId(token), username, isAuthenticated: true }),
       logout: () =>
         set({ token: null, userId: null, username: null, isAuthenticated: false }),
+      setUsername: (username) => set({ username }),
     }),
     { name: 'enterprise-it-auth' },
   ),
