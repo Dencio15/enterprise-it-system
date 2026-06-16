@@ -14,7 +14,7 @@ public class CreateUserCommandHandler(
 {
     public async Task<Result<UserDto>> Handle(CreateUserCommand request, CancellationToken ct)
     {
-        if (await repo.ExistsAsync(request.Username, request.Email, ct))
+        if (await repo.ExistsAsync(request.Username, request.Email, ct: ct))
             return Result.Fail("Username or email already in use.");
 
         if (request.EmployeeId.HasValue)
