@@ -50,3 +50,19 @@ export function useChangePassword() {
     onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed to update password'),
   });
 }
+
+export function useUpdateProfile() {
+  const token = useAuthStore((s) => s.token);
+  const setUsername = useAuthStore((s) => s.setUsername);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, username, email }: { id: string; username: string; email: string }) =>
+      request<UserDto>(`/api/users/${id}`, { method: 'PATCH', body: JSON.stringify({ username, email }) }, token),
+    onSuccess: (u) => {
+      qc.invalidateQueries({ queryKey: ['users'] });
+      setUsername(u.username);
+      toast.success('Profile updated');
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed to update profile'),
+  });
+}
