@@ -31,5 +31,12 @@ public class User
     public void Deactivate() => IsActive = false;
     public void Activate()   => IsActive = true;
     public void ChangePassword(string newHash) => PasswordHash = newHash;
+
+    public void UpdateProfile(string username, string email)
+    {
+        Username = username;
+        Email = email;
+    }
+
     public void LinkEmployee(Guid? employeeId) => EmployeeId = employeeId;
 }
