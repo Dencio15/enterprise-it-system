@@ -11,6 +11,7 @@ import { MachineDetailPage } from '@/pages/machines/MachineDetailPage';
 import { UsersPage } from '@/pages/users/UsersPage';
 import { FormsPage } from '@/pages/forms/FormsPage';
 import { UserSettingsPage } from '@/pages/settings/UserSettingsPage';
+import { ProfilePage } from '@/pages/profile/ProfilePage';
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -39,6 +40,7 @@ export function AppRouter() {
         <Route path="users"     element={<UsersPage />} />
         <Route path="forms"    element={<FormsPage />} />
         <Route path="settings" element={<UserSettingsPage />} />
+        <Route path="profile" element={<ProfilePage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
