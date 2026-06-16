@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Users, Plus, Pencil, Trash2, RefreshCw, X, Search, ChevronUp, ChevronDown, ChevronRight } from 'lucide-react';
+import { Users, Plus, Pencil, Trash2, RefreshCw, Search, ChevronUp, ChevronDown, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Employee } from '@enterprise-it/shared';
 import {
@@ -9,6 +9,14 @@ import {
   useDeleteEmployee,
   type CreateEmployeeBody,
 } from '@/features/employees/useEmployees';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 
 // ─── Wizard state ─────────────────────────────────────────────────────────────
 
@@ -65,7 +73,7 @@ type SortCol = 'name' | 'department' | 'email' | 'status';
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function EmployeesPage() {
-  const { data: employees, isLoading, isError, refetch } = useEmployees();
+  const { data: employees, isLoading, isError, refetch, isFetching } = useEmployees();
   const create = useCreateEmployee();
   const update = useUpdateEmployee();
   const remove = useDeleteEmployee();
@@ -194,263 +202,312 @@ export function EmployeesPage() {
 
   return (
     <div>
+      {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-lg font-semibold text-slate-100">Employees</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{filtered.length} / {employees?.length ?? 0} records</p>
+          <h1 className="text-lg font-semibold text-foreground">Employees</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">{filtered.length} / {employees?.length ?? 0} records</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => refetch()} className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 bg-surface-raised border border-slate-700/50 hover:border-slate-600 rounded-lg transition-colors">
-            <RefreshCw size={12} /> Refresh
-          </button>
-          <button onClick={openCreate} className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-200 bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors">
-            <Plus size={12} /> Add Employee
-          </button>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+            <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} /> Refresh
+          </Button>
+          <Button size="sm" className="bg-blue-600 hover:bg-blue-500 text-white" onClick={openCreate}>
+            <Plus size={13} /> Add Employee
+          </Button>
         </div>
       </div>
 
       {/* Search */}
       {(employees?.length ?? 0) > 0 && (
         <div className="relative mb-4 max-w-xs">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
-          <input
+          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+          <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter by name, dept, email…"
-            className="w-full pl-8 pr-3 py-1.5 text-xs bg-surface-raised border border-slate-700/50 rounded-lg text-slate-300 placeholder-slate-600 focus:outline-none focus:border-slate-500 transition-colors"
+            placeholder="Search employees…"
+            className="pl-8 text-xs"
           />
         </div>
       )}
 
-      {isLoading && <div className="flex items-center justify-center py-20 text-slate-500"><RefreshCw size={18} className="animate-spin mr-2" /> Loading…</div>}
-      {isError   && <div className="flex flex-col items-center justify-center py-20 gap-2 text-slate-500"><Users size={32} className="text-slate-700" /><p className="text-sm">Failed to load employees.</p></div>}
+      {/* Loading */}
+      {isLoading && (
+        <div className="flex items-center justify-center py-20 text-muted-foreground">
+          <RefreshCw size={18} className="animate-spin mr-2" /> Loading…
+        </div>
+      )}
+
+      {/* Error */}
+      {isError && (
+        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
+          <Users size={32} className="text-muted" />
+          <p className="text-sm">Failed to load employees.</p>
+        </div>
+      )}
+
+      {/* Empty state */}
       {!isLoading && !isError && (employees?.length ?? 0) === 0 && (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-slate-500">
-          <Users size={32} className="text-slate-700" />
+        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
+          <Users size={32} className="text-muted-foreground/30" />
           <p className="text-sm">No employees yet.</p>
           <button onClick={openCreate} className="text-xs text-blue-400 hover:text-blue-300 underline">Add the first one</button>
         </div>
       )}
 
+      {/* Table */}
       {!isLoading && !isError && (employees?.length ?? 0) > 0 && (
-        <div className="bg-surface-raised border border-slate-700/50 rounded-xl overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-700/50 text-left text-xs text-slate-500 uppercase tracking-wider">
+        <div className="bg-card rounded-xl overflow-hidden ring-1 ring-foreground/10">
+          <Table>
+            <TableHeader>
+              <TableRow className="border-b border text-left text-xs text-muted-foreground uppercase tracking-wider">
                 <SortTh label="Name"       col="name"       active={sortCol} asc={sortAsc} onSort={toggleSort} />
                 <SortTh label="Department" col="department" active={sortCol} asc={sortAsc} onSort={toggleSort} />
                 <SortTh label="Email"      col="email"      active={sortCol} asc={sortAsc} onSort={toggleSort} />
                 <SortTh label="Status"     col="status"     active={sortCol} asc={sortAsc} onSort={toggleSort} />
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
+                <TableHead className="px-4 py-3 text-right text-xs uppercase tracking-wider">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-500">No matches for "{search}"</td></tr>
+                <TableRow>
+                  <TableCell colSpan={5} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                    No matches for "{search}"
+                  </TableCell>
+                </TableRow>
               ) : filtered.map((e) => (
-                <tr key={e.id} className="border-b border-slate-700/30 last:border-0 hover:bg-slate-800/30 transition-colors">
-                  <td className="px-4 py-3">
-                    <div className="text-slate-200 font-medium">{e.name}</div>
-                    {e.position && <div className="text-xs text-slate-500">{e.position}</div>}
-                  </td>
-                  <td className="px-4 py-3 text-slate-400">{e.department ?? '—'}</td>
-                  <td className="px-4 py-3 text-slate-400">{e.email}</td>
-                  <td className="px-4 py-3">
+                <TableRow key={e.id} className="border-b border last:border-0 hover:bg-muted transition-colors">
+                  <TableCell className="px-4 py-3">
+                    <div className="text-foreground font-medium">{e.name}</div>
+                    {e.position && <div className="text-xs text-muted-foreground">{e.position}</div>}
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-muted-foreground">{e.department ?? '—'}</TableCell>
+                  <TableCell className="px-4 py-3 text-muted-foreground">{e.email}</TableCell>
+                  <TableCell className="px-4 py-3">
                     <StatusBadge status={e.status} isActive={e.isActive} />
-                  </td>
-                  <td className="px-4 py-3 text-right">
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <button onClick={() => openEdit(e)} className="p-1.5 text-slate-500 hover:text-slate-200 hover:bg-slate-700/50 rounded transition-colors"><Pencil size={13} /></button>
-                      <button onClick={() => setDeleteTarget(e)} className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors"><Trash2 size={13} /></button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-muted-foreground hover:text-blue-400 hover:bg-blue-900/20"
+                        onClick={() => openEdit(e)}
+                      >
+                        <Pencil size={13} />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-muted-foreground hover:text-red-400 hover:bg-red-900/20"
+                        onClick={() => setDeleteTarget(e)}
+                      >
+                        <Trash2 size={13} />
+                      </Button>
                     </div>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
 
       {/* Wizard modal */}
-      {wizardOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="bg-surface-raised border border-slate-700 rounded-xl shadow-2xl w-full max-w-lg mx-4">
-            {/* Wizard header */}
-            <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-slate-700/50">
-              <h2 className="text-sm font-semibold text-slate-100">{editing ? 'Edit Employee' : 'Add Employee'}</h2>
-              <button onClick={closeWizard} className="text-slate-500 hover:text-slate-300 transition-colors"><X size={16} /></button>
-            </div>
+      <Dialog open={wizardOpen} onOpenChange={(open) => { if (!open) closeWizard(); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editing ? 'Edit Employee' : 'Add Employee'}</DialogTitle>
+          </DialogHeader>
 
-            {/* Step indicator */}
-            <div className="flex items-center gap-0 px-5 py-3 border-b border-slate-700/30">
-              {STEPS.map((label, i) => (
-                <div key={i} className="flex items-center">
-                  <div className={`flex items-center gap-1.5 text-xs ${i === wizardStep ? 'text-blue-400 font-medium' : i < wizardStep ? 'text-emerald-400' : 'text-slate-600'}`}>
-                    <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold border ${i === wizardStep ? 'border-blue-500 bg-blue-500/20 text-blue-400' : i < wizardStep ? 'border-emerald-500 bg-emerald-500/20 text-emerald-400' : 'border-slate-700 text-slate-600'}`}>
-                      {i < wizardStep ? '✓' : i + 1}
-                    </div>
-                    <span className="hidden sm:block">{label}</span>
+          {/* Step indicator */}
+          <div className="flex items-center gap-0 border-b border pb-3">
+            {STEPS.map((label, i) => (
+              <div key={i} className="flex items-center">
+                <div className={`flex items-center gap-1.5 text-xs ${i === wizardStep ? 'text-blue-400 font-medium' : i < wizardStep ? 'text-emerald-400' : 'text-muted-foreground'}`}>
+                  <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold border ${i === wizardStep ? 'border-blue-500 bg-blue-500/20 text-blue-400' : i < wizardStep ? 'border-emerald-500 bg-emerald-500/20 text-emerald-400' : 'border text-muted-foreground'}`}>
+                    {i < wizardStep ? '✓' : i + 1}
                   </div>
-                  {i < STEPS.length - 1 && <ChevronRight size={12} className="text-slate-700 mx-2" />}
+                  <span className="hidden sm:block">{label}</span>
                 </div>
-              ))}
-            </div>
-
-            {/* Step content */}
-            <div className="px-5 py-4 space-y-3 max-h-[55vh] overflow-y-auto">
-              {wizardStep === 0 && (
-                <>
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label="First Name *">
-                      <input autoFocus value={form.firstName} onChange={(e) => set({ firstName: e.target.value })} className="input-base text-xs" placeholder="First" />
-                    </Field>
-                    <Field label="Last Name *">
-                      <input value={form.lastName} onChange={(e) => set({ lastName: e.target.value })} className="input-base text-xs" placeholder="Last" />
-                    </Field>
-                  </div>
-                  <Field label="Email *">
-                    <input type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} className="input-base text-xs" placeholder="user@company.com" />
-                  </Field>
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label="Role">
-                      <select value={form.role} onChange={(e) => set({ role: e.target.value })} className="input-base text-xs">
-                        <option value="employee">Employee</option>
-                        <option value="manager">Manager</option>
-                        <option value="admin">Admin</option>
-                        <option value="contractor">Contractor</option>
-                      </select>
-                    </Field>
-                    <Field label="Status">
-                      <select value={form.status} onChange={(e) => set({ status: e.target.value })} className="input-base text-xs">
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
-                        <option value="suspended">Suspended</option>
-                      </select>
-                    </Field>
-                  </div>
-                </>
-              )}
-
-              {wizardStep === 1 && (
-                <>
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label="Position">
-                      <input value={form.position} onChange={(e) => set({ position: e.target.value })} className="input-base text-xs" placeholder="e.g. Senior Engineer" />
-                    </Field>
-                    <Field label="Department">
-                      <input value={form.department} onChange={(e) => set({ department: e.target.value })} className="input-base text-xs" placeholder="e.g. IT" />
-                    </Field>
-                  </div>
-                  <Field label="Salary Type">
-                    <select value={form.salaryType} onChange={(e) => set({ salaryType: e.target.value })} className="input-base text-xs">
-                      <option value="">— None —</option>
-                      <option value="hourly">Hourly</option>
-                      <option value="daily">Daily</option>
-                      <option value="weekly">Weekly</option>
-                      <option value="semi_monthly">Semi-Monthly</option>
-                      <option value="monthly">Monthly</option>
-                      <option value="annual">Annual</option>
-                    </select>
-                  </Field>
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label="Salary Rate">
-                      <input type="number" min="0" step="0.01" value={form.salaryRate} onChange={(e) => set({ salaryRate: e.target.value })} className="input-base text-xs" placeholder="0.00" />
-                    </Field>
-                    <Field label="Commission Rate (%)">
-                      <input type="number" min="0" max="100" step="0.01" value={form.commissionRate} onChange={(e) => set({ commissionRate: e.target.value })} className="input-base text-xs" placeholder="0.00" />
-                    </Field>
-                  </div>
-                </>
-              )}
-
-              {wizardStep === 2 && (
-                <>
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label="Hire Date">
-                      <input type="date" value={form.hireDate} onChange={(e) => set({ hireDate: e.target.value })} className="input-base text-xs" />
-                    </Field>
-                    <Field label="Termination Date">
-                      <input type="date" value={form.terminationDate} onChange={(e) => set({ terminationDate: e.target.value })} className="input-base text-xs" />
-                    </Field>
-                  </div>
-                  <Field label="Notes">
-                    <textarea
-                      rows={3}
-                      value={form.notes}
-                      onChange={(e) => set({ notes: e.target.value })}
-                      className="input-base text-xs resize-none"
-                      placeholder="Additional notes…"
-                    />
-                  </Field>
-                  {editing && (
-                    <div className="flex items-center gap-2 pt-1">
-                      <input
-                        id="isActive"
-                        type="checkbox"
-                        checked={form.isActive}
-                        onChange={(e) => set({ isActive: e.target.checked })}
-                        className="accent-blue-500"
-                      />
-                      <label htmlFor="isActive" className="text-xs text-slate-400 cursor-pointer">Active employee</label>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {stepError && <p className="text-xs text-red-400 mt-1">{stepError}</p>}
-            </div>
-
-            {/* Wizard footer */}
-            <div className="flex items-center justify-between px-5 py-4 border-t border-slate-700/50">
-              <button
-                onClick={() => { setStepError(''); setWizardStep((s) => (s - 1) as Step); }}
-                disabled={wizardStep === 0}
-                className="px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 border border-slate-700 rounded-lg transition-colors disabled:opacity-30"
-              >
-                ← Back
-              </button>
-              <div className="flex gap-2">
-                <button onClick={closeWizard} className="px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 rounded-lg transition-colors">Cancel</button>
-                {wizardStep < 2 ? (
-                  <button
-                    onClick={handleNext}
-                    className="px-4 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors flex items-center gap-1"
-                  >
-                    Next <ChevronRight size={12} />
-                  </button>
-                ) : (
-                  <button
-                    onClick={handleFinish}
-                    disabled={busy}
-                    className="px-4 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors disabled:opacity-50"
-                  >
-                    {busy ? 'Saving…' : editing ? 'Update' : 'Add Employee'}
-                  </button>
-                )}
+                {i < STEPS.length - 1 && <ChevronRight size={12} className="text-muted-foreground/40 mx-2" />}
               </div>
-            </div>
+            ))}
           </div>
-        </div>
-      )}
+
+          {/* Step content */}
+          <div className="space-y-3 max-h-[55vh] overflow-y-auto py-2">
+            {wizardStep === 0 && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs mb-1">First Name *</Label>
+                    <Input autoFocus value={form.firstName} onChange={(e) => set({ firstName: e.target.value })} placeholder="First" className="text-xs" />
+                  </div>
+                  <div>
+                    <Label className="text-xs mb-1">Last Name *</Label>
+                    <Input value={form.lastName} onChange={(e) => set({ lastName: e.target.value })} placeholder="Last" className="text-xs" />
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-xs mb-1">Email *</Label>
+                  <Input type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} placeholder="user@company.com" className="text-xs" />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs mb-1">Role</Label>
+                    <select
+                      value={form.role}
+                      onChange={(e) => set({ role: e.target.value })}
+                      className="w-full h-8 rounded-md border border-input bg-transparent px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <option value="employee">Employee</option>
+                      <option value="manager">Manager</option>
+                      <option value="admin">Admin</option>
+                      <option value="contractor">Contractor</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label className="text-xs mb-1">Status</Label>
+                    <select
+                      value={form.status}
+                      onChange={(e) => set({ status: e.target.value })}
+                      className="w-full h-8 rounded-md border border-input bg-transparent px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                      <option value="suspended">Suspended</option>
+                    </select>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {wizardStep === 1 && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs mb-1">Position</Label>
+                    <Input value={form.position} onChange={(e) => set({ position: e.target.value })} placeholder="e.g. Senior Engineer" className="text-xs" />
+                  </div>
+                  <div>
+                    <Label className="text-xs mb-1">Department</Label>
+                    <Input value={form.department} onChange={(e) => set({ department: e.target.value })} placeholder="e.g. IT" className="text-xs" />
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-xs mb-1">Salary Type</Label>
+                  <select
+                    value={form.salaryType}
+                    onChange={(e) => set({ salaryType: e.target.value })}
+                    className="w-full h-8 rounded-md border border-input bg-transparent px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <option value="">— None —</option>
+                    <option value="hourly">Hourly</option>
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="semi_monthly">Semi-Monthly</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="annual">Annual</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs mb-1">Salary Rate</Label>
+                    <Input type="number" min="0" step="0.01" value={form.salaryRate} onChange={(e) => set({ salaryRate: e.target.value })} placeholder="0.00" className="text-xs" />
+                  </div>
+                  <div>
+                    <Label className="text-xs mb-1">Commission Rate (%)</Label>
+                    <Input type="number" min="0" max="100" step="0.01" value={form.commissionRate} onChange={(e) => set({ commissionRate: e.target.value })} placeholder="0.00" className="text-xs" />
+                  </div>
+                </div>
+              </>
+            )}
+
+            {wizardStep === 2 && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs mb-1">Hire Date</Label>
+                    <Input type="date" value={form.hireDate} onChange={(e) => set({ hireDate: e.target.value })} className="text-xs" />
+                  </div>
+                  <div>
+                    <Label className="text-xs mb-1">Termination Date</Label>
+                    <Input type="date" value={form.terminationDate} onChange={(e) => set({ terminationDate: e.target.value })} className="text-xs" />
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-xs mb-1">Notes</Label>
+                  <Textarea
+                    rows={3}
+                    value={form.notes}
+                    onChange={(e) => set({ notes: e.target.value })}
+                    className="text-xs resize-none"
+                    placeholder="Additional notes…"
+                  />
+                </div>
+                {editing && (
+                  <div className="flex items-center gap-2 pt-1">
+                    <input
+                      id="isActive"
+                      type="checkbox"
+                      checked={form.isActive}
+                      onChange={(e) => set({ isActive: e.target.checked })}
+                      className="accent-blue-500"
+                    />
+                    <Label htmlFor="isActive" className="text-xs cursor-pointer">Active employee</Label>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Step error */}
+          {stepError && <p className="text-xs text-red-400">{stepError}</p>}
+
+          {/* Footer */}
+          <DialogFooter className="flex flex-row justify-between sm:justify-between">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => { setStepError(''); setWizardStep((s) => (s - 1) as Step); }}
+              disabled={wizardStep === 0}
+            >
+              ← Back
+            </Button>
+            <div className="flex gap-2">
+              <Button variant="ghost" size="sm" onClick={closeWizard}>Cancel</Button>
+              {wizardStep < 2 ? (
+                <Button size="sm" onClick={handleNext} className="bg-blue-600 hover:bg-blue-500 text-white">
+                  Next →
+                </Button>
+              ) : (
+                <Button size="sm" onClick={handleFinish} disabled={busy} className="bg-blue-600 hover:bg-blue-500 text-white">
+                  {busy ? 'Saving…' : editing ? 'Update' : 'Add Employee'}
+                </Button>
+              )}
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Delete confirmation */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="bg-surface-raised border border-slate-700 rounded-xl shadow-2xl w-full max-w-sm mx-4 p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-semibold text-slate-100">Delete Employee</h2>
-              <button onClick={() => setDeleteTarget(null)} className="text-slate-500 hover:text-slate-300 transition-colors"><X size={16} /></button>
-            </div>
-            <p className="text-sm text-slate-300">Remove <span className="font-semibold text-slate-100">{deleteTarget.name}</span>? This cannot be undone.</p>
-            <div className="flex justify-end gap-2 mt-5">
-              <button onClick={() => setDeleteTarget(null)} className="px-4 py-2 text-xs text-slate-400 hover:text-slate-200 rounded-lg transition-colors">Cancel</button>
-              <button onClick={handleDelete} disabled={remove.isPending} className="px-4 py-2 text-xs text-white bg-red-600 hover:bg-red-500 rounded-lg transition-colors disabled:opacity-50">
-                {remove.isPending ? 'Deleting…' : 'Delete'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete Employee</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-foreground py-2">
+            Remove <span className="font-semibold">{deleteTarget?.firstName} {deleteTarget?.lastName}</span>? This cannot be undone.
+          </p>
+          <DialogFooter>
+            <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(null)}>Cancel</Button>
+            <Button size="sm" onClick={handleDelete} disabled={remove.isPending} className="bg-red-600 hover:bg-red-500 text-white">
+              {remove.isPending ? 'Deleting…' : 'Delete'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -460,33 +517,36 @@ export function EmployeesPage() {
 function SortTh({ label, col, active, asc, onSort }: { label: string; col: SortCol; active: SortCol; asc: boolean; onSort: (c: SortCol) => void }) {
   const isActive = col === active;
   return (
-    <th className="px-4 py-3 cursor-pointer select-none hover:text-slate-300 transition-colors" onClick={() => onSort(col)}>
+    <TableHead
+      className="px-4 py-3 text-xs uppercase tracking-wider cursor-pointer select-none hover:text-foreground transition-colors"
+      onClick={() => onSort(col)}
+    >
       <span className="flex items-center gap-1">
         {label}
-        <span className="text-slate-600">
+        <span className="text-muted-foreground/40">
           {isActive ? (asc ? <ChevronUp size={11} /> : <ChevronDown size={11} />) : <ChevronUp size={11} className="opacity-20" />}
         </span>
       </span>
-    </th>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <label className="block text-xs text-slate-400 mb-1">{label}</label>
-      {children}
-    </div>
+    </TableHead>
   );
 }
 
 function StatusBadge({ status, isActive }: { status: string; isActive: boolean }) {
-  if (!isActive) return <span className="text-xs px-2 py-0.5 rounded-full bg-red-900/30 text-red-400 border border-red-700/30">Inactive</span>;
+  if (!isActive) {
+    return (
+      <Badge className="bg-red-900/30 text-red-400 border border-red-700/30 rounded-full h-auto capitalize">
+        Inactive
+      </Badge>
+    );
+  }
   const colors: Record<string, string> = {
-    active: 'bg-emerald-900/30 text-emerald-400 border-emerald-700/30',
-    inactive: 'bg-red-900/30 text-red-400 border-red-700/30',
+    active:    'bg-emerald-900/30 text-emerald-400 border-emerald-700/30',
+    inactive:  'bg-red-900/30 text-red-400 border-red-700/30',
     suspended: 'bg-amber-900/30 text-amber-400 border-amber-700/30',
   };
-  const cls = colors[status.toLowerCase()] ?? 'bg-slate-700/30 text-slate-400 border-slate-600/30';
-  return <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${cls}`}>{status}</span>;
+  return (
+    <Badge className={cn('rounded-full border capitalize h-auto', colors[status?.toLowerCase()] ?? 'bg-muted text-muted-foreground border-border')}>
+      {status}
+    </Badge>
+  );
 }
