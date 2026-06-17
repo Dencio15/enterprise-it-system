@@ -3,9 +3,11 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Monitor, Users, Package, LayoutDashboard, ClipboardList, ShieldCheck,
   FileCheck, Settings, PanelLeftClose, LogOut, ChevronsUpDown, UserCircle, Settings2,
+  Sun, Moon,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
+import { useThemeStore } from '@/store/themeStore';
 import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
@@ -97,6 +99,7 @@ function NavItem({ to, icon: Icon, label, open }: { to: string; icon: LucideIcon
 export function Sidebar() {
   const { open, setOpen } = useSidebar();
   const { username, logout } = useAuthStore();
+  const { theme, setTheme } = useThemeStore();
   const navigate = useNavigate();
   const [logoutOpen, setLogoutOpen] = React.useState(false);
 
@@ -156,6 +159,18 @@ export function Sidebar() {
             )}
           >
             <PanelLeftClose size={14} />
+          </button>
+
+          <button
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            className={cn(
+              'flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-all duration-200',
+              'text-[hsl(var(--sidebar-foreground))]/40 hover:text-[hsl(var(--sidebar-foreground))]/80 hover:bg-[hsl(var(--sidebar-accent))]',
+              open ? 'opacity-100' : 'opacity-0 w-0 overflow-hidden',
+            )}
+          >
+            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
           </button>
         </div>
 
@@ -230,7 +245,7 @@ export function Sidebar() {
 
               <DropdownMenuGroup>
                 <DropdownMenuItem
-                  onClick={() => setLogoutOpen(true)}
+                  onClick={() => setTimeout(() => setLogoutOpen(true), 0)}
                   className="text-red-400 cursor-pointer focus:bg-red-500/10 focus:text-red-400"
                 >
                   <LogOut size={14} /> Sign out
