@@ -1,22 +1,25 @@
 export interface Employee {
   id: string;
   firstName: string;
+  middleName: string | null;
   lastName: string;
+  suffix: string | null;
   name: string;
-  email: string;
-  role: string;
-  status: string;
-  position: string | null;
-  department: string | null;
-  salaryType: string | null;
-  salaryRate: number | null;
-  commissionRate: number | null;
-  balance: number;
-  outstandingDebt: number;
+  phone: string | null;
+  dateOfBirth: string | null;
+  gender: string | null;
+  maritalStatus: string | null;
+  address: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
   hireDate: string | null;
-  terminationDate: string | null;
-  notes: string | null;
-  isActive: boolean;
+  employmentStatus: string;
+  employmentType: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  positionId: string | null;
+  positionName: string | null;
+  profilePhoto: string | null;
   createdAt: string;
   updatedAt: string;
 }

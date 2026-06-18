@@ -5,11 +5,18 @@ import Underline from '@tiptap/extension-underline';
 import Image from '@tiptap/extension-image';
 import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough,
-  Heading2, Heading1, List, ListOrdered, Minus, Redo, Undo, ChevronDown, Search, ImagePlus, Upload,
+  Heading2, Heading1, List, ListOrdered, Minus, Redo, Undo,
+  Search, ImagePlus, Upload, ArrowLeft,
 } from 'lucide-react';
 import type { FormDto } from '@enterprise-it/shared';
 import type { Employee } from '@enterprise-it/shared';
 import { ImageDropZone } from './ImageDropZone';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
+import { Field, FieldError } from '@/components/ui/field';
 
 // ─── Subject options ──────────────────────────────────────────────────────────
 
@@ -32,6 +39,8 @@ interface Props {
   onCancel: () => void;
 }
 
+type FieldErrors = { to?: string; subject?: string; body?: string };
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function FormComposer({ employees, editing, isSaving, onSave, onCancel }: Props) {
@@ -41,11 +50,10 @@ export function FormComposer({ employees, editing, isSaving, onSave, onCancel }:
 
   const [subjectType, setSubjectType] = useState<SubjectValue>('hardware_request');
   const [customSubject, setCustomSubject] = useState('');
-  const [showSubjectDropdown, setShowSubjectDropdown] = useState(false);
 
   const [attachments, setAttachments] = useState<string[]>([]);
   const [isEditorDragOver, setIsEditorDragOver] = useState(false);
-  const [error, setError] = useState('');
+  const [errors, setErrors] = useState<FieldErrors>({});
 
   const imageInputRef = useRef<HTMLInputElement>(null);
 
@@ -54,27 +62,18 @@ export function FormComposer({ employees, editing, isSaving, onSave, onCancel }:
     content: '',
     editorProps: {
       attributes: {
-        class: 'prose-editor min-h-[260px] outline-none text-slate-200 text-sm leading-relaxed',
+        class: 'prose-editor min-h-[260px] outline-none text-foreground text-sm leading-relaxed',
       },
     },
   });
 
-  // Populate from editing form
   useEffect(() => {
     if (!editing || !editor) return;
-
     setSubjectType(editing.type as SubjectValue);
-
     const parsed = tryParse(editing.payload);
-    if (editing.type === 'custom' && parsed.customSubject) {
-      setCustomSubject(parsed.customSubject as string);
-    }
+    if (editing.type === 'custom' && parsed.customSubject) setCustomSubject(parsed.customSubject as string);
     editor.commands.setContent(parsed.body as string ?? '');
-
-    if (Array.isArray(parsed.attachments)) {
-      setAttachments(parsed.attachments as string[]);
-    }
-
+    if (Array.isArray(parsed.attachments)) setAttachments(parsed.attachments as string[]);
     if (editing.employeeId) {
       const emp = employees.find((e) => e.id === editing.employeeId);
       if (emp) setSelectedEmployee(emp);
@@ -84,8 +83,7 @@ export function FormComposer({ employees, editing, isSaving, onSave, onCancel }:
   const filteredEmployees = employees.filter((e) =>
     !employeeSearch ||
     e.name.toLowerCase().includes(employeeSearch.toLowerCase()) ||
-    (e.email ?? '').toLowerCase().includes(employeeSearch.toLowerCase()) ||
-    (e.department ?? '').toLowerCase().includes(employeeSearch.toLowerCase()),
+    (e.departmentName ?? '').toLowerCase().includes(employeeSearch.toLowerCase()),
   );
 
   const subjectLabel = subjectType === 'custom' && customSubject.trim()
@@ -96,58 +94,35 @@ export function FormComposer({ employees, editing, isSaving, onSave, onCancel }:
     const file = e.target.files?.[0];
     if (!file || !editor) return;
     const reader = new FileReader();
-    reader.onload = () => {
-      editor.chain().focus().setImage({ src: reader.result as string }).run();
-    };
+    reader.onload = () => { editor.chain().focus().setImage({ src: reader.result as string }).run(); };
     reader.readAsDataURL(file);
     e.target.value = '';
   }
 
-  // Drag-over the editor area → route dropped files to attachments
   function handleEditorDragOver(e: React.DragEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsEditorDragOver(true);
+    e.preventDefault(); e.stopPropagation(); setIsEditorDragOver(true);
   }
-
   function handleEditorDragLeave(e: React.DragEvent) {
     e.stopPropagation();
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null))
-      setIsEditorDragOver(false);
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsEditorDragOver(false);
   }
-
   function handleEditorDrop(e: React.DragEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsEditorDragOver(false);
-    // Let the ImageDropZone handle validation; we just collect files here
-    // and pass them to setAttachments via fake events — instead, open the dropzone's handler
-    // by updating attachments directly (since validation lives in ImageDropZone)
-    // Simple approach: open the file input of ImageDropZone
-    // For now, drop-on-editor opens the attachments file picker
+    e.preventDefault(); e.stopPropagation(); setIsEditorDragOver(false);
     const files = Array.from(e.dataTransfer.files);
-    if (files.length === 0) return;
-    // Dispatch to the ImageDropZone by simulating a drop (we manage state here)
-    void handleEditorDropFiles(files);
+    if (files.length > 0) void handleEditorDropFiles(files);
   }
 
   async function handleEditorDropFiles(files: File[]) {
     const ACCEPTED = ['image/jpeg', 'image/jpg', 'image/png'];
-    const MAX_MB = 5;
-    const MAX_PX = 4096;
     const slots = 5 - attachments.length;
     const toAdd = files.filter((f) => ACCEPTED.includes(f.type)).slice(0, slots);
     const results: string[] = [];
-
     for (const file of toAdd) {
-      if (file.size > MAX_MB * 1024 * 1024) continue;
+      if (file.size > 5 * 1024 * 1024) continue;
       const objectUrl = URL.createObjectURL(file);
       const ok = await new Promise<boolean>((resolve) => {
         const img = new globalThis.Image();
-        img.onload = () => {
-          URL.revokeObjectURL(objectUrl);
-          resolve(img.naturalWidth <= MAX_PX && img.naturalHeight <= MAX_PX);
-        };
+        img.onload = () => { URL.revokeObjectURL(objectUrl); resolve(img.naturalWidth <= 4096 && img.naturalHeight <= 4096); };
         img.onerror = () => { URL.revokeObjectURL(objectUrl); resolve(false); };
         img.src = objectUrl;
       });
@@ -159,42 +134,41 @@ export function FormComposer({ employees, editing, isSaving, onSave, onCancel }:
       });
       results.push(b64);
     }
-
     if (results.length > 0) setAttachments((prev) => [...prev, ...results]);
   }
 
   function handleSave() {
     const body = editor?.getHTML() ?? '';
-    const title = subjectType === 'custom' ? (customSubject.trim() || 'Custom Form') : subjectLabel;
+    const title = subjectType === 'custom' ? customSubject.trim() : subjectLabel;
 
-    if (!selectedEmployee) { setError('Please select an employee in the "To" field.'); return; }
-    if (!title) { setError('Subject is required.'); return; }
-    if (!body || body === '<p></p>') { setError('Body cannot be empty.'); return; }
-    setError('');
+    const next: FieldErrors = {};
+    if (!selectedEmployee)           next.to      = 'Please select an employee.';
+    if (!title)                       next.subject = 'Subject is required.';
+    if (!body || body === '<p></p>') next.body    = 'Body cannot be empty.';
+
+    if (Object.keys(next).length > 0) { setErrors(next); return; }
+    setErrors({});
 
     const payload = JSON.stringify({
       body,
       ...(attachments.length > 0 ? { attachments } : {}),
       ...(subjectType === 'custom' ? { customSubject: customSubject.trim() } : {}),
     });
-
-    onSave({ type: subjectType, title, payload, employeeId: selectedEmployee.id });
+    onSave({ type: subjectType, title, payload, employeeId: selectedEmployee!.id });
   }
 
   const ToolbarBtn = useCallback(
     ({ onClick, active, title, children }: { onClick: () => void; active?: boolean; title: string; children: React.ReactNode }) => (
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="icon"
         title={title}
         onMouseDown={(e) => { e.preventDefault(); onClick(); }}
-        className={`p-1.5 rounded transition-colors text-sm ${
-          active
-            ? 'bg-blue-600/30 text-blue-400'
-            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700/50'
-        }`}
+        className={`h-7 w-7 ${active ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground'}`}
       >
         {children}
-      </button>
+      </Button>
     ),
     [],
   );
@@ -203,89 +177,94 @@ export function FormComposer({ employees, editing, isSaving, onSave, onCancel }:
     <div className="flex flex-col h-full">
       {/* Header bar */}
       <div className="flex items-center justify-between mb-5">
-        <button onClick={onCancel} className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors">
-          ← Back to Forms
-        </button>
+        <Button variant="ghost" size="sm" onClick={onCancel} className="gap-1.5 text-xs text-muted-foreground">
+          <ArrowLeft size={13} /> Back to Forms
+        </Button>
         <div className="flex items-center gap-2">
-          {error && <span className="text-xs text-red-400">{error}</span>}
-          <button onClick={onCancel} className="px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 border border-slate-700 rounded-lg transition-colors">
-            Cancel
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={isSaving}
-            className="px-3 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors disabled:opacity-50"
-          >
+          <Button variant="outline" size="sm" onClick={onCancel} className="text-xs">Cancel</Button>
+          <Button size="sm" onClick={handleSave} disabled={isSaving} className="text-xs">
             {isSaving ? 'Saving…' : 'Save Draft'}
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Composer card */}
-      <div className="flex flex-col flex-1 overflow-hidden border bg-surface-raised border-slate-700/50 rounded-xl">
+      <div className="flex flex-col flex-1 overflow-hidden border border-border bg-card rounded-xl">
 
         {/* To row */}
-        <div className="relative flex items-center gap-3 px-4 py-3 border-b border-slate-700/40">
-          <span className="text-xs text-slate-500 w-14 shrink-0">To</span>
+        <div className="px-4 py-3 border-b border-border">
+          <Field data-invalid={errors.to ? true : undefined}>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-muted-foreground w-14 shrink-0">To</span>
+              <div className="relative flex-1">
+                <div
+                  role="combobox"
+                  aria-invalid={!!errors.to}
+                  aria-expanded={showEmployeeDropdown}
+                  className="flex items-center gap-2 cursor-text"
+                  onClick={() => { setShowEmployeeDropdown(true); setEmployeeSearch(''); }}
+                >
+                  {selectedEmployee ? (
+                    <span className="text-sm text-foreground">
+                      {selectedEmployee.name}
+                      {selectedEmployee.departmentName && (
+                        <span className="text-muted-foreground ml-1.5 text-xs">({selectedEmployee.departmentName})</span>
+                      )}
+                    </span>
+                  ) : (
+                    <span className={`text-sm ${errors.to ? 'text-destructive' : 'text-muted-foreground'}`}>
+                      Select employee…
+                    </span>
+                  )}
+                </div>
 
-          <div className="relative flex-1">
-            <div
-              className="flex items-center gap-2 cursor-text"
-              onClick={() => { setShowEmployeeDropdown(true); setEmployeeSearch(''); }}
-            >
-              {selectedEmployee ? (
-                <span className="text-sm text-slate-200">
-                  {selectedEmployee.name}
-                  {selectedEmployee.department && <span className="text-slate-500 ml-1.5 text-xs">({selectedEmployee.department})</span>}
-                </span>
-              ) : (
-                <span className="text-sm text-slate-500">Select employee…</span>
+                {showEmployeeDropdown && (
+                  <div className="absolute left-0 z-50 mt-1 overflow-hidden border shadow-2xl top-full w-72 bg-popover border-border rounded-xl">
+                    <div className="p-2 border-b border-border">
+                      <div className="flex items-center gap-2 px-2 py-1.5 bg-muted rounded-lg">
+                        <Search size={12} className="text-muted-foreground shrink-0" />
+                        <input
+                          autoFocus
+                          value={employeeSearch}
+                          onChange={(e) => setEmployeeSearch(e.target.value)}
+                          placeholder="Search employees…"
+                          className="flex-1 text-xs bg-transparent outline-none text-foreground placeholder:text-muted-foreground"
+                        />
+                      </div>
+                    </div>
+                    <div className="py-1 overflow-y-auto max-h-48">
+                      <button
+                        className="w-full px-3 py-2 text-xs text-left transition-colors text-muted-foreground hover:bg-accent"
+                        onClick={() => { setSelectedEmployee(null); setShowEmployeeDropdown(false); }}
+                      >
+                        — None —
+                      </button>
+                      {filteredEmployees.length === 0 && (
+                        <div className="px-3 py-2 text-xs text-muted-foreground">No employees match</div>
+                      )}
+                      {filteredEmployees.map((emp) => (
+                        <button
+                          key={emp.id}
+                          className="w-full px-3 py-2 text-left transition-colors hover:bg-accent"
+                          onClick={() => { setSelectedEmployee(emp); setShowEmployeeDropdown(false); setEmployeeSearch(''); }}
+                        >
+                          <div className="text-xs font-medium text-foreground">{emp.name}</div>
+                          <div className="text-xs text-muted-foreground mt-0.5">
+                            {emp.phone ?? 'No phone'}{emp.departmentName && ` · ${emp.departmentName}`}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {selectedEmployee?.phone && (
+                <span className="font-mono text-xs text-muted-foreground shrink-0">{selectedEmployee.phone}</span>
               )}
             </div>
-
-            {showEmployeeDropdown && (
-              <div className="absolute left-0 z-50 mt-1 overflow-hidden border shadow-2xl top-full w-72 bg-slate-800 border-slate-700 rounded-xl">
-                <div className="p-2 border-b border-slate-700">
-                  <div className="flex items-center gap-2 px-2 py-1.5 bg-slate-900/50 rounded-lg">
-                    <Search size={12} className="text-slate-500 shrink-0" />
-                    <input
-                      autoFocus
-                      value={employeeSearch}
-                      onChange={(e) => setEmployeeSearch(e.target.value)}
-                      placeholder="Search employees…"
-                      className="flex-1 text-xs bg-transparent outline-none text-slate-200 placeholder-slate-600"
-                    />
-                  </div>
-                </div>
-                <div className="py-1 overflow-y-auto max-h-48">
-                  <button
-                    className="w-full px-3 py-2 text-xs text-left transition-colors text-slate-500 hover:bg-slate-700/50"
-                    onClick={() => { setSelectedEmployee(null); setShowEmployeeDropdown(false); }}
-                  >
-                    — None —
-                  </button>
-                  {filteredEmployees.length === 0 && (
-                    <div className="px-3 py-2 text-xs text-slate-600">No employees match</div>
-                  )}
-                  {filteredEmployees.map((emp) => (
-                    <button
-                      key={emp.id}
-                      className="w-full px-3 py-2 text-left transition-colors hover:bg-slate-700/50"
-                      onClick={() => { setSelectedEmployee(emp); setShowEmployeeDropdown(false); setEmployeeSearch(''); }}
-                    >
-                      <div className="text-xs font-medium text-slate-200">{emp.name}</div>
-                      <div className="text-xs text-slate-500 mt-0.5">{emp.email ?? 'No email'}{emp.department && ` · ${emp.department}`}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Auto-filled email */}
-          {selectedEmployee?.email && (
-            <span className="font-mono text-xs text-slate-500 shrink-0">{selectedEmployee.email}</span>
-          )}
+            <FieldError className="mt-1 ml-[4.25rem]">{errors.to}</FieldError>
+          </Field>
 
           {showEmployeeDropdown && (
             <div className="fixed inset-0 z-40" onClick={() => setShowEmployeeDropdown(false)} />
@@ -293,130 +272,87 @@ export function FormComposer({ employees, editing, isSaving, onSave, onCancel }:
         </div>
 
         {/* Subject row */}
-        <div className="relative flex items-center gap-3 px-4 py-3 border-b border-slate-700/40">
-          <span className="text-xs text-slate-500 w-14 shrink-0">Subject</span>
-
-          <div className="relative">
-            <button
-              onClick={() => setShowSubjectDropdown((v) => !v)}
-              className="flex items-center gap-2 text-sm transition-colors text-slate-200 hover:text-white"
-            >
-              {SUBJECT_OPTIONS.find((o) => o.value === subjectType)?.label}
-              <ChevronDown size={13} className="text-slate-500" />
-            </button>
-
-            {showSubjectDropdown && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setShowSubjectDropdown(false)} />
-                <div className="absolute left-0 z-50 py-1 mt-1 overflow-hidden border shadow-2xl top-full w-44 bg-slate-800 border-slate-700 rounded-xl">
+        <div className="px-4 py-3 border-b border-border">
+          <Field data-invalid={errors.subject ? true : undefined}>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-muted-foreground w-14 shrink-0">Subject</span>
+              <Select
+                value={subjectType}
+                onValueChange={(v) => { setSubjectType(v as SubjectValue); setErrors((prev) => ({ ...prev, subject: undefined })); }}
+              >
+                <SelectTrigger
+                  aria-invalid={!!errors.subject}
+                  className="w-44 h-7 text-sm border-none shadow-none bg-transparent focus:ring-0 px-0"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
                   {SUBJECT_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      onClick={() => { setSubjectType(opt.value); setShowSubjectDropdown(false); }}
-                      className={`w-full px-3 py-2 text-left text-xs transition-colors ${
-                        subjectType === opt.value
-                          ? 'text-blue-400 bg-blue-600/10'
-                          : 'text-slate-300 hover:bg-slate-700/50'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
+                    <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
                   ))}
-                </div>
-              </>
-            )}
-          </div>
+                </SelectContent>
+              </Select>
 
-          {subjectType === 'custom' && (
-            <input
-              autoFocus
-              value={customSubject}
-              onChange={(e) => setCustomSubject(e.target.value)}
-              placeholder="Enter custom subject…"
-              className="flex-1 text-sm bg-transparent text-slate-200 placeholder-slate-600 outline-none border-b border-transparent focus:border-blue-500 pb-0.5 transition-colors"
-            />
-          )}
+              {subjectType === 'custom' && (
+                <Input
+                  autoFocus
+                  aria-invalid={!!errors.subject}
+                  value={customSubject}
+                  onChange={(e) => { setCustomSubject(e.target.value); setErrors((prev) => ({ ...prev, subject: undefined })); }}
+                  placeholder="Enter custom subject…"
+                  className="flex-1 h-7 text-sm border-none shadow-none bg-transparent focus-visible:ring-0 px-0 rounded-none border-b border-border focus-visible:border-primary"
+                />
+              )}
+            </div>
+            <FieldError className="mt-1 ml-[4.25rem]">{errors.subject}</FieldError>
+          </Field>
         </div>
 
         {/* Rich text toolbar */}
-        <div className="flex items-center gap-0.5 px-3 py-2 border-b border-slate-700/40 flex-wrap">
-          <ToolbarBtn title="Undo" onClick={() => editor?.chain().focus().undo().run()}>
-            <Undo size={14} />
-          </ToolbarBtn>
-          <ToolbarBtn title="Redo" onClick={() => editor?.chain().focus().redo().run()}>
-            <Redo size={14} />
-          </ToolbarBtn>
-
-          <div className="w-px h-4 mx-1 bg-slate-700" />
-
-          <ToolbarBtn title="Bold" active={editor?.isActive('bold')} onClick={() => editor?.chain().focus().toggleBold().run()}>
-            <Bold size={14} />
-          </ToolbarBtn>
-          <ToolbarBtn title="Italic" active={editor?.isActive('italic')} onClick={() => editor?.chain().focus().toggleItalic().run()}>
-            <Italic size={14} />
-          </ToolbarBtn>
-          <ToolbarBtn title="Underline" active={editor?.isActive('underline')} onClick={() => editor?.chain().focus().toggleUnderline().run()}>
-            <UnderlineIcon size={14} />
-          </ToolbarBtn>
-          <ToolbarBtn title="Strikethrough" active={editor?.isActive('strike')} onClick={() => editor?.chain().focus().toggleStrike().run()}>
-            <Strikethrough size={14} />
-          </ToolbarBtn>
-
-          <div className="w-px h-4 mx-1 bg-slate-700" />
-
-          <ToolbarBtn title="Heading 1" active={editor?.isActive('heading', { level: 1 })} onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}>
-            <Heading1 size={14} />
-          </ToolbarBtn>
-          <ToolbarBtn title="Heading 2" active={editor?.isActive('heading', { level: 2 })} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>
-            <Heading2 size={14} />
-          </ToolbarBtn>
-
-          <div className="w-px h-4 mx-1 bg-slate-700" />
-
-          <ToolbarBtn title="Bullet list" active={editor?.isActive('bulletList')} onClick={() => editor?.chain().focus().toggleBulletList().run()}>
-            <List size={14} />
-          </ToolbarBtn>
-          <ToolbarBtn title="Ordered list" active={editor?.isActive('orderedList')} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>
-            <ListOrdered size={14} />
-          </ToolbarBtn>
-
-          <div className="w-px h-4 mx-1 bg-slate-700" />
-
-          <ToolbarBtn title="Divider" onClick={() => editor?.chain().focus().setHorizontalRule().run()}>
-            <Minus size={14} />
-          </ToolbarBtn>
-
-          <div className="w-px h-4 mx-1 bg-slate-700" />
-
-          <ToolbarBtn title="Insert image inline" onClick={() => imageInputRef.current?.click()}>
-            <ImagePlus size={14} />
-          </ToolbarBtn>
-          <input
-            ref={imageInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleImageUpload}
-          />
+        <div className="flex items-center gap-0.5 px-3 py-2 border-b border-border flex-wrap">
+          <ToolbarBtn title="Undo" onClick={() => editor?.chain().focus().undo().run()}><Undo size={14} /></ToolbarBtn>
+          <ToolbarBtn title="Redo" onClick={() => editor?.chain().focus().redo().run()}><Redo size={14} /></ToolbarBtn>
+          <div className="w-px h-4 mx-1 bg-border" />
+          <ToolbarBtn title="Bold" active={editor?.isActive('bold')} onClick={() => editor?.chain().focus().toggleBold().run()}><Bold size={14} /></ToolbarBtn>
+          <ToolbarBtn title="Italic" active={editor?.isActive('italic')} onClick={() => editor?.chain().focus().toggleItalic().run()}><Italic size={14} /></ToolbarBtn>
+          <ToolbarBtn title="Underline" active={editor?.isActive('underline')} onClick={() => editor?.chain().focus().toggleUnderline().run()}><UnderlineIcon size={14} /></ToolbarBtn>
+          <ToolbarBtn title="Strikethrough" active={editor?.isActive('strike')} onClick={() => editor?.chain().focus().toggleStrike().run()}><Strikethrough size={14} /></ToolbarBtn>
+          <div className="w-px h-4 mx-1 bg-border" />
+          <ToolbarBtn title="Heading 1" active={editor?.isActive('heading', { level: 1 })} onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}><Heading1 size={14} /></ToolbarBtn>
+          <ToolbarBtn title="Heading 2" active={editor?.isActive('heading', { level: 2 })} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}><Heading2 size={14} /></ToolbarBtn>
+          <div className="w-px h-4 mx-1 bg-border" />
+          <ToolbarBtn title="Bullet list" active={editor?.isActive('bulletList')} onClick={() => editor?.chain().focus().toggleBulletList().run()}><List size={14} /></ToolbarBtn>
+          <ToolbarBtn title="Ordered list" active={editor?.isActive('orderedList')} onClick={() => editor?.chain().focus().toggleOrderedList().run()}><ListOrdered size={14} /></ToolbarBtn>
+          <div className="w-px h-4 mx-1 bg-border" />
+          <ToolbarBtn title="Divider" onClick={() => editor?.chain().focus().setHorizontalRule().run()}><Minus size={14} /></ToolbarBtn>
+          <div className="w-px h-4 mx-1 bg-border" />
+          <ToolbarBtn title="Insert image inline" onClick={() => imageInputRef.current?.click()}><ImagePlus size={14} /></ToolbarBtn>
+          <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
         </div>
 
-        {/* Editor body with drag-over overlay */}
-        <div
-          className="relative flex-1 px-5 py-4 overflow-y-auto cursor-text"
-          onClick={() => editor?.commands.focus()}
-          onDragOver={handleEditorDragOver}
-          onDragLeave={handleEditorDragLeave}
-          onDrop={handleEditorDrop}
+        {/* Editor body */}
+        <Field
+          data-invalid={errors.body ? true : undefined}
+          className="relative flex-1 flex-col overflow-y-auto"
         >
-          {isEditorDragOver && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center rounded pointer-events-none bg-slate-900/85">
-              <Upload size={32} className="mb-3 text-blue-400" />
-              <p className="text-sm font-medium text-blue-400">Drag &amp; drop files here</p>
-              <p className="mt-1 text-xs text-slate-500">JPG, PNG · max 5 MB · max 4096px</p>
-            </div>
-          )}
-          <EditorContent editor={editor} />
-        </div>
+          <div
+            className="flex-1 px-5 py-4 cursor-text"
+            onClick={() => editor?.commands.focus()}
+            onDragOver={handleEditorDragOver}
+            onDragLeave={handleEditorDragLeave}
+            onDrop={handleEditorDrop}
+          >
+            {isEditorDragOver && (
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center rounded pointer-events-none bg-background/85">
+                <Upload size={32} className="mb-3 text-primary" />
+                <p className="text-sm font-medium text-primary">Drag &amp; drop files here</p>
+                <p className="mt-1 text-xs text-muted-foreground">JPG, PNG · max 5 MB · max 4096px</p>
+              </div>
+            )}
+            <EditorContent editor={editor} />
+          </div>
+          <FieldError className="px-5 pb-2">{errors.body}</FieldError>
+        </Field>
 
         {/* Attachment drop zone */}
         <ImageDropZone images={attachments} onChange={setAttachments} />

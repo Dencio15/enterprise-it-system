@@ -15,19 +15,19 @@ public class CreateEmployeeCommandHandler(IEmployeeRepository repo, IAuditServic
             return Result.Fail<EmployeeDto>("First name is required.");
         if (string.IsNullOrWhiteSpace(r.LastName))
             return Result.Fail<EmployeeDto>("Last name is required.");
-        if (string.IsNullOrWhiteSpace(r.Email))
-            return Result.Fail<EmployeeDto>("Email is required.");
 
         var employee = Employee.Create(
-            r.FirstName, r.LastName, r.Email,
-            r.Role, r.Status, r.Position, r.Department,
-            r.SalaryType, r.SalaryRate, r.CommissionRate,
-            r.HireDate, r.TerminationDate, r.Notes);
+            r.FirstName, r.LastName, r.MiddleName, r.Suffix,
+            r.Phone, r.DateOfBirth, r.Gender, r.MaritalStatus,
+            r.Address, r.EmergencyContactName, r.EmergencyContactPhone,
+            r.HireDate, r.EmploymentStatus, r.EmploymentType,
+            r.DepartmentId, r.PositionId, r.ProfilePhoto);
 
         await repo.AddAsync(employee, ct);
         await repo.SaveChangesAsync(ct);
         await audit.LogAsync("Employee", "Created", employee.Id, null, $"name={employee.Name}", ct);
 
-        return Result.Ok(employee.ToDto());
+        var loaded = await repo.GetByIdAsync(employee.Id, ct);
+        return Result.Ok(loaded!.ToDto());
     }
 }

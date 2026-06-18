@@ -15,6 +15,8 @@ public class Machine
     public string MachineToken { get; private set; } = default!;
     public Guid? AssignedEmployeeId { get; private set; }
     public ContainerType ContainerType { get; private set; }
+    public string? Notes { get; private set; }
+    public List<string> Tags { get; private set; } = [];
     public DateTimeOffset RegisteredAt { get; private set; }
     public DateTimeOffset? LastSeenAt { get; private set; }
 
@@ -58,4 +60,10 @@ public class Machine
 
     public void AssignEmployee(Guid employeeId) => AssignedEmployeeId = employeeId;
     public void UnassignEmployee() => AssignedEmployeeId = null;
+
+    public void UpdateNotesAndTags(string? notes, List<string>? tags)
+    {
+        Notes = notes?.Trim();
+        Tags = tags ?? [];
+    }
 }

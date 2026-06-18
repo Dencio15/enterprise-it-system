@@ -6,6 +6,10 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
   AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { ArrowRight } from 'lucide-react';
 
 interface Props {
   hostname: string;
@@ -47,46 +51,47 @@ export function AssignDialog({ hostname, roomName, sourceRoomName, displacedHost
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>
-              {displacedHostname ? 'Swap Machines' : sourceRoomName ? 'Move Machine' : 'Assign Machine to Slot'}
+              {displacedHostname ? 'Swap Machines' : sourceRoomName ? 'Move Machine' : 'Assign Machine'}
             </DialogTitle>
-            <DialogDescription>
-              {sourceRoomName ? (
-                <>Moving <span className="text-slate-200 font-medium">{hostname}</span> from{' '}
-                <span className="text-slate-200 font-medium">{sourceRoomName}</span> to{' '}
-                <span className="text-slate-200 font-medium">{roomName}</span></>
-              ) : (
-                <>Placing <span className="text-slate-200 font-medium">{hostname}</span> in{' '}
-                <span className="text-slate-200 font-medium">{roomName}</span></>
-              )}
-              {displacedHostname && (
-                <><br /><span className="text-amber-400 font-medium">{displacedHostname}</span>{' '}
-                will be returned to Unassigned Machines.</>
-              )}
-            </DialogDescription>
+            <DialogDescription className="sr-only">Assign a machine to a floor plan slot</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
-            <label className="block text-xs text-slate-400">Reason for assignment</label>
-            <textarea
+
+          {/* Assignment summary block */}
+          <div className="rounded-lg border border-border bg-muted/30 px-3 py-2.5 text-xs space-y-1.5">
+            <div className="flex items-center gap-2 text-foreground">
+              <span className="font-mono font-medium">{hostname}</span>
+              <ArrowRight size={11} className="text-muted-foreground shrink-0" />
+              <span className="text-muted-foreground">{roomName}</span>
+            </div>
+            {sourceRoomName && (
+              <p className="text-muted-foreground">
+                Moving from <span className="font-medium text-foreground">{sourceRoomName}</span>
+              </p>
+            )}
+            {displacedHostname && (
+              <p className="text-amber-400 text-[11px]">
+                ⚠ <span className="font-medium">{displacedHostname}</span> will be returned to the unassigned pool
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-xs">Reason for assignment</Label>
+            <Textarea
               autoFocus
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              rows={3}
-              className="input-base resize-none"
+              rows={2}
+              className="text-xs resize-none"
               placeholder="e.g. New workstation setup for Finance team"
             />
-            {error && <p className="text-xs text-red-400">{error}</p>}
+            {error && <p className="text-xs text-destructive">{error}</p>}
           </div>
           <DialogFooter>
-            <button onClick={onCancel} className="px-4 py-2 text-xs text-slate-400 hover:text-slate-200 rounded-lg transition-colors">
-              Cancel
-            </button>
-            <button
-              onClick={() => { if (reason.trim()) setStep('confirm'); }}
-              disabled={!reason.trim()}
-              className="px-4 py-2 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors disabled:opacity-40"
-            >
+            <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+            <Button size="sm" onClick={() => { if (reason.trim()) setStep('confirm'); }} disabled={!reason.trim()}>
               Continue
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

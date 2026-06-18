@@ -25,6 +25,8 @@ public class GetMachinesQueryHandler(IMachineRepository repo)
                 m.Status.ToString(),
                 m.AssignedEmployeeId?.ToString(),
                 m.AssignedEmployee?.Name,
+                m.Notes,
+                m.Tags,
                 m.RegisteredAt,
                 m.LastSeenAt))
             .ToList();

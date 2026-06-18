@@ -15,40 +15,16 @@ import { AssignDialog } from './AssignDialog';
 import { UnassignDialog } from './UnassignDialog';
 import { AddTableDialog, type AddTableConfig } from './AddTableDialog';
 import { MachinePool } from './MachinePool';
+import { CanvasToolbar } from './CanvasToolbar';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
+import { Badge } from '@/components/ui/badge';
 import { v4 as uuid } from 'uuid';
-
-// ── Layout constants ──────────────────────────────────────────────────────────
-const SLOT_W    = 96;
-const SLOT_H    = 78;
-const SLOT_GAP  = 8;
-const T_PAD     = 10;   // table inner padding
-const T_HEAD    = 32;   // table header height
-const GRID      = 20;   // snap grid size in px
-
-const snap   = (v: number) => Math.round(v / GRID) * GRID;
-const snapUp = (v: number) => Math.ceil(v  / GRID) * GRID;
-
-function calcTableDims(count: number, orientation: 'horizontal' | 'vertical') {
-  if (count === 0) return { width: snapUp(130), height: snapUp(T_HEAD + T_PAD * 2 + 24) };
-  return orientation === 'horizontal'
-    ? { width:  snapUp(T_PAD * 2 + count * SLOT_W + Math.max(0, count - 1) * SLOT_GAP),
-        height: snapUp(T_HEAD + T_PAD * 2 + SLOT_H) }
-    : { width:  snapUp(T_PAD * 2 + SLOT_W),
-        height: snapUp(T_HEAD + T_PAD + count * SLOT_H + Math.max(0, count - 1) * SLOT_GAP + T_PAD) };
-}
-
-function calcSlotPositions(count: number, orientation: 'horizontal' | 'vertical') {
-  return Array.from({ length: count }, (_, i) => ({
-    x: orientation === 'horizontal' ? T_PAD + i * (SLOT_W + SLOT_GAP) : T_PAD,
-    y: orientation === 'vertical'   ? T_PAD + i * (SLOT_H + SLOT_GAP) : T_PAD,
-  }));
-}
-
-function reflowSlots(slots: CanvasSlot[], orientation: 'horizontal' | 'vertical'): CanvasSlot[] {
-  const positions = calcSlotPositions(slots.length, orientation);
-  return slots.map((s, i) => ({ ...s, x: positions[i].x, y: positions[i].y }));
-}
+import {
+  SLOT_W, SLOT_H, GRID,
+  snap, snapUp,
+  calcTableDims, calcSlotPositions, reflowSlots,
+  T_HEAD,
+} from './canvas-utils';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface Props {
@@ -114,6 +90,44 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
     ),
     ...(globalPlacedIds ?? []),
   ]);
+
+  // ── Fit to screen ───────────────────────────────────────────────────────────
+  function fitToScreen() {
+    if (!boardRef.current) return;
+    const all = [
+      ...rooms.map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height })),
+      ...decorations.map((d) => ({ x: d.x, y: d.y, w: d.width, h: d.height })),
+    ];
+    if (all.length === 0) { setScale(1); setPan({ x: 0, y: 0 }); return; }
+    const minX = Math.min(...all.map((a) => a.x));
+    const minY = Math.min(...all.map((a) => a.y));
+    const maxX = Math.max(...all.map((a) => a.x + a.w));
+    const maxY = Math.max(...all.map((a) => a.y + a.h));
+    const pad  = 60;
+    const rect = boardRef.current.getBoundingClientRect();
+    const s    = Math.min(2.5, Math.max(0.15,
+      Math.min((rect.width - pad * 2) / (maxX - minX), (rect.height - pad * 2) / (maxY - minY)),
+    ));
+    setScale(s);
+    setPan({
+      x: (rect.width  - (maxX - minX) * s) / 2 - minX * s,
+      y: (rect.height - (maxY - minY) * s) / 2 - minY * s,
+    });
+  }
+
+  // ── Keyboard shortcuts ───────────────────────────────────────────────────────
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === '=' || e.key === '+') setScale((s) => Math.min(3, s + 0.1));
+      if (e.key === '-')                  setScale((s) => Math.max(0.25, s - 0.1));
+      if (e.key === '0')                  { setScale(1); setPan({ x: 0, y: 0 }); }
+      if (e.key.toLowerCase() === 'f')    fitToScreen();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rooms, decorations]);
 
   // ── Zoom / pan ──────────────────────────────────────────────────────────────
   const onWheel = useCallback((e: React.WheelEvent) => {
@@ -448,6 +462,9 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
 
     const src = active.data.current as { type?: string; sourceRoomId?: string; sourceSlotId?: string } | undefined;
 
+    // Dropping a machine back onto its own slot — no-op
+    if (src?.sourceRoomId === roomId && src?.sourceSlotId === slotId) return;
+
     // Also block if the machine being dragged is itself pending-out
     if (src?.sourceSlotId) {
       const srcRoom = rooms.find((r) => r.id === src.sourceRoomId);
@@ -482,102 +499,87 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
       onDragStart={(e) => setActiveMachine(machineMap[e.active.id as string] ?? null)}
       onDragEnd={onDragEnd}
     >
-      <div className="flex flex-1 overflow-hidden">
-        {/* Canvas */}
-        <div
-          ref={boardRef}
-          className="relative flex-1 overflow-hidden select-none"
-          style={{
-            backgroundColor: '#070d1a',
-            backgroundImage: manageMode
-              ? [
-                  'linear-gradient(to right, rgba(148,163,184,0.1) 1px, transparent 1px)',
-                  'linear-gradient(to bottom, rgba(148,163,184,0.1) 1px, transparent 1px)',
-                ].join(', ')
-              : 'none',
-            backgroundSize: `${GRID * scale}px ${GRID * scale}px`,
-            backgroundPosition: `${pan.x % (GRID * scale)}px ${pan.y % (GRID * scale)}px`,
-            cursor: isPanning ? 'grabbing' : 'default',
-          }}
-          onWheel={onWheel}
-          onMouseDown={onMouseDown}
-          onMouseMove={onMouseMove}
-          onMouseUp={onMouseUp}
-        >
-          <div style={{ transform: `translate(${pan.x}px,${pan.y}px) scale(${scale})`, transformOrigin: '0 0', position: 'absolute', top: 0, left: 0 }}>
-            {/* Decorations render below tables */}
-            {decorations.map((dec) => (
-              <DecorationBox
-                key={dec.id}
-                dec={dec}
-                manageMode={manageMode}
-                onDrag={(e) => startDecorationDrag(e, dec)}
-                onDelete={() => deleteDecoration(dec.id)}
-                onResizeStart={(e, handle) => startDecorationResize(e, dec, handle)}
-                onRotateStart={(e) => startDecorationRotate(e, dec)}
-              />
-            ))}
-            {rooms.map((room) => (
-              <TableBox
-                key={room.id}
-                room={room}
-                machineMap={machineMap}
-                manageMode={manageMode}
-                slotError={slotError}
-                onDragHeader={(e) => startTableDrag(e, room)}
-                onRename={(name) => renameTable(room.id, name)}
-                onDelete={() => deleteTable(room.id)}
-                onAddSlot={() => addSlot(room.id)}
-                onDeleteSlot={(sid) => deleteSlot(room.id, sid)}
-                onToggleOrientation={() => toggleOrientation(room.id)}
-              />
-            ))}
-          </div>
+      <div className="flex flex-col flex-1 overflow-hidden">
+        {/* Persistent toolbar */}
+        <CanvasToolbar
+          manageMode={manageMode}
+          scale={scale}
+          onZoomIn={() => setScale((s) => Math.min(3, s + 0.1))}
+          onZoomOut={() => setScale((s) => Math.max(0.25, s - 0.1))}
+          onReset={() => { setScale(1); setPan({ x: 0, y: 0 }); }}
+          onFit={fitToScreen}
+          onAddTable={() => setShowAddDialog(true)}
+          onAddWall={addWall}
+          onAddPillar={addPillar}
+        />
 
-          {rooms.length === 0 && (
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="text-center text-slate-600">
-                <Monitor size={40} className="mx-auto mb-3 opacity-30" />
-                <p className="text-sm">{manageMode ? 'Click "+ Add Table" to build your floor plan' : 'Enable Manage mode to add tables'}</p>
+        {/* Canvas + pool */}
+        <div className="flex flex-1 min-h-0 overflow-hidden">
+          {/* Canvas viewport */}
+          <div
+            ref={boardRef}
+            className="relative flex-1 overflow-hidden select-none"
+            style={{
+              backgroundColor: '#070d1a',
+              backgroundImage: manageMode
+                ? [
+                    'linear-gradient(to right, rgba(148,163,184,0.07) 1px, transparent 1px)',
+                    'linear-gradient(to bottom, rgba(148,163,184,0.07) 1px, transparent 1px)',
+                  ].join(', ')
+                : 'none',
+              backgroundSize: `${GRID * scale}px ${GRID * scale}px`,
+              backgroundPosition: `${pan.x % (GRID * scale)}px ${pan.y % (GRID * scale)}px`,
+              cursor: isPanning ? 'grabbing' : 'default',
+            }}
+            onWheel={onWheel}
+            onMouseDown={onMouseDown}
+            onMouseMove={onMouseMove}
+            onMouseUp={onMouseUp}
+          >
+            <div style={{ transform: `translate(${pan.x}px,${pan.y}px) scale(${scale})`, transformOrigin: '0 0', position: 'absolute', top: 0, left: 0 }}>
+              {decorations.map((dec) => (
+                <DecorationBox
+                  key={dec.id}
+                  dec={dec}
+                  manageMode={manageMode}
+                  onDrag={(e) => startDecorationDrag(e, dec)}
+                  onDelete={() => deleteDecoration(dec.id)}
+                  onResizeStart={(e, handle) => startDecorationResize(e, dec, handle)}
+                  onRotateStart={(e) => startDecorationRotate(e, dec)}
+                />
+              ))}
+              {rooms.map((room) => (
+                <TableBox
+                  key={room.id}
+                  room={room}
+                  machineMap={machineMap}
+                  manageMode={manageMode}
+                  slotError={slotError}
+                  onDragHeader={(e) => startTableDrag(e, room)}
+                  onRename={(name) => renameTable(room.id, name)}
+                  onDelete={() => deleteTable(room.id)}
+                  onAddSlot={() => addSlot(room.id)}
+                  onDeleteSlot={(sid) => deleteSlot(room.id, sid)}
+                  onToggleOrientation={() => toggleOrientation(room.id)}
+                />
+              ))}
+            </div>
+
+            {rooms.length === 0 && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div className="text-center">
+                  <Monitor size={36} className="mx-auto mb-3 text-slate-700" />
+                  <p className="text-sm text-slate-700">
+                    {manageMode ? 'Click "+ Table" in the toolbar to start building' : 'Switch to Manage mode to add tables'}
+                  </p>
+                </div>
               </div>
-            </div>
-          )}
-
-          {manageMode && (
-            <div className="absolute top-3 left-3 flex items-center gap-1.5">
-              <button
-                onClick={() => setShowAddDialog(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-300 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 rounded-lg backdrop-blur-sm transition-colors"
-              >
-                <Plus size={12} /> Add Table
-              </button>
-              <button
-                onClick={addWall}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-400 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 rounded-lg backdrop-blur-sm transition-colors"
-                title="Add wall segment"
-              >
-                <Plus size={12} /> Wall
-              </button>
-              <button
-                onClick={addPillar}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-400 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 rounded-lg backdrop-blur-sm transition-colors"
-                title="Add pillar"
-              >
-                <Plus size={12} /> Pillar
-              </button>
-            </div>
-          )}
-
-          <div className="absolute flex items-center overflow-hidden text-xs border rounded-lg bottom-4 left-4 bg-slate-800/90 border-slate-700/50 backdrop-blur-sm">
-            <button onClick={() => setScale((s) => Math.min(3, s + 0.1))} className="px-3 py-2 transition-colors hover:bg-slate-700/50 text-slate-400">+</button>
-            <span className="text-slate-500 px-2 min-w-[3rem] text-center">{Math.round(scale * 100)}%</span>
-            <button onClick={() => setScale((s) => Math.max(0.25, s - 0.1))} className="px-3 py-2 transition-colors hover:bg-slate-700/50 text-slate-400">−</button>
-            <button onClick={() => { setScale(1); setPan({ x: 0, y: 0 }); }} className="px-3 py-2 transition-colors border-l hover:bg-slate-700/50 text-slate-400 border-slate-700/50">Reset</button>
+            )}
           </div>
-        </div>
 
-        {/* Machine pool — inside DndContext so it can receive drops */}
-        <MachinePool machines={machines} placedMachineIds={placedMachineIds} manageMode={manageMode} />
+          {/* Machine pool */}
+          <MachinePool machines={machines} placedMachineIds={placedMachineIds} manageMode={manageMode} />
+        </div>
       </div>
 
       <DragOverlay dropAnimation={null}>
@@ -749,19 +751,24 @@ function TableBox({
   return (
     <div
       style={{ position: 'absolute', left: room.x, top: room.y, width: room.width, height: room.height }}
-      className="overflow-visible rounded-xl"
+      className="overflow-visible rounded-xl group/table"
     >
       {/* Background */}
-      <div style={{ backgroundColor: room.color, borderRadius: '0.75rem', inset: 0, position: 'absolute', opacity: 0.3 }} />
-      <div style={{ borderRadius: '0.75rem', inset: 0, position: 'absolute', border: '1px solid rgba(100,116,139,0.4)' }} />
+      <div style={{ backgroundColor: room.color, borderRadius: '0.75rem', inset: 0, position: 'absolute', opacity: 0.22 }} />
+      <div
+        className="transition-colors"
+        style={{ borderRadius: '0.75rem', inset: 0, position: 'absolute',
+          border: manageMode ? '1px solid rgba(148,163,184,0.30)' : '1px solid rgba(148,163,184,0.15)',
+        }}
+      />
 
       {/* Header */}
       <div
         onMouseDown={manageMode ? onDragHeader : undefined}
-        className={`relative flex items-center gap-1.5 px-2.5 py-1.5 border-b border-slate-600/30 ${manageMode ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        className={`relative flex items-center gap-1.5 px-2.5 py-1.5 border-b border-slate-600/20 ${manageMode ? 'cursor-grab active:cursor-grabbing' : ''}`}
         style={{ height: T_HEAD }}
       >
-        {manageMode && <GripVertical size={11} className="text-slate-500 shrink-0" />}
+        {manageMode && <GripVertical size={11} className="text-slate-600 shrink-0" />}
         {editing ? (
           <input
             autoFocus value={nameVal}
@@ -773,23 +780,29 @@ function TableBox({
           />
         ) : (
           <span
-            className={`flex-1 text-xs font-semibold text-slate-200 truncate ${manageMode ? 'cursor-text' : ''}`}
+            className={`flex-1 min-w-0 text-xs font-semibold text-slate-200 truncate ${manageMode ? 'cursor-text' : ''}`}
             onDoubleClick={manageMode ? () => setEditing(true) : undefined}
           >
             {room.name}
           </span>
         )}
+        {/* Slot count badge */}
+        {!editing && (
+          <span className="text-[9px] text-slate-500 bg-slate-800/50 px-1.5 py-0.5 rounded font-mono shrink-0">
+            {room.slots.length}
+          </span>
+        )}
         {manageMode && (
-          <div className="flex items-center gap-1" onMouseDown={(e) => e.stopPropagation()}>
+          <div className="flex items-center gap-0.5 shrink-0" onMouseDown={(e) => e.stopPropagation()}>
             <button
               onClick={onToggleOrientation}
               title={orientation === 'horizontal' ? 'Switch to vertical' : 'Switch to horizontal'}
-              className="p-0.5 text-slate-500 hover:text-blue-400 transition-colors"
+              className="p-0.5 text-slate-600 hover:text-blue-400 transition-colors"
             >
               {orientation === 'horizontal' ? <ArrowUpDown size={11} /> : <ArrowLeftRight size={11} />}
             </button>
-            <button onClick={onAddSlot} title="Add slot" className="p-0.5 text-slate-500 hover:text-emerald-400 transition-colors"><Plus size={11} /></button>
-            <button onClick={onDelete} title="Delete table" className="p-0.5 text-slate-500 hover:text-red-400 transition-colors"><Trash2 size={11} /></button>
+            <button onClick={onAddSlot} title="Add slot" className="p-0.5 text-slate-600 hover:text-emerald-400 transition-colors"><Plus size={11} /></button>
+            <button onClick={onDelete} title="Delete table" className="p-0.5 text-slate-600 hover:text-red-400 transition-colors"><Trash2 size={11} /></button>
           </div>
         )}
       </div>
@@ -848,27 +861,43 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
   const statusDot = status === 'Online' ? 'bg-emerald-400 shadow-[0_0_4px_#34d399]' : status === 'Pending' ? 'bg-amber-400' : 'bg-slate-600';
   const isOnline  = status === 'Online';
 
+  // ── Empty slot ──────────────────────────────────────────────────────────────
   if (!machine) {
     return (
       <div
         ref={setNodeRef}
         style={{ position: 'absolute', left: slot.x, top: slot.y, width: SLOT_W, height: SLOT_H }}
-        className={`rounded-lg border-2 border-dashed transition-all flex flex-col items-center justify-center gap-1 group
-          ${isOver ? 'border-blue-400 bg-blue-500/10 scale-105' : 'border-slate-700/60 bg-slate-900/30 hover:border-slate-600'}`}
+        className="relative group"
       >
-        <div className="flex items-center justify-center w-6 h-6 border border-dashed rounded border-slate-600">
-          <Plus size={10} className="text-slate-600" />
+        <div
+          className={`w-full h-full rounded-lg border-2 border-dashed transition-all flex flex-col items-center justify-center gap-1
+            ${isOver
+              ? 'border-blue-500/60 bg-blue-900/15'
+              : 'border-slate-700/35 bg-slate-900/15 hover:border-slate-600/50'}`}
+        >
+          {isOver ? (
+            <>
+              <div className="w-5 h-5 rounded-full bg-blue-500/15 border border-blue-500/40 flex items-center justify-center">
+                <Plus size={9} className="text-blue-400" />
+              </div>
+              <span className="text-[8px] text-blue-400/80">Drop here</span>
+            </>
+          ) : (
+            <>
+              <Monitor size={9} className="text-slate-700/60" />
+              <span className="text-[8px] text-slate-700/60">Empty</span>
+            </>
+          )}
         </div>
-        <span className="text-[9px] text-slate-700">Empty</span>
         {hasError && (
-          <span className="absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-red-400 bg-slate-900 border border-red-700/40 rounded px-1.5 py-0.5 z-20">
-            Cannot delete occupied slot
+          <span className="absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-red-400 bg-slate-900 border border-red-700/40 rounded px-1.5 py-0.5 z-20 pointer-events-none">
+            Unassign machine first
           </span>
         )}
         {manageMode && (
           <button
             onClick={onDelete}
-            className="absolute z-10 flex items-center justify-center w-4 h-4 transition-opacity bg-red-600 rounded-full opacity-0 -top-2 -right-2 group-hover:opacity-100"
+            className="absolute z-10 flex items-center justify-center w-4 h-4 transition-opacity bg-red-600 rounded-full opacity-0 -top-1.5 -right-1.5 group-hover:opacity-100 hover:bg-red-500"
           >
             <Trash2 size={7} className="text-white" />
           </button>
@@ -877,8 +906,74 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
     );
   }
 
+  // ── Occupied slot ───────────────────────────────────────────────────────────
   const cpuColor = cpu == null ? '#475569' : cpu > 80 ? '#f87171' : cpu > 60 ? '#fbbf24' : '#34d399';
   const ramColor = ram == null ? '#475569' : ram > 80 ? '#f87171' : ram > 60 ? '#fbbf24' : '#60a5fa';
+
+  // In manage/edit mode suppress hover cards — they interfere with drag interactions
+  if (manageMode) {
+    return (
+      <div
+        ref={setNodeRef}
+        style={{ position: 'absolute', left: slot.x, top: slot.y, width: SLOT_W, height: SLOT_H }}
+        className="cursor-default group"
+      >
+        <div
+          ref={setDragRef}
+          className={`w-full h-full rounded-lg border-2 flex flex-col overflow-hidden transition-all
+            ${isOver     ? 'border-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.3)]'
+            : isLocked   ? 'border-amber-700/40'
+            : 'border-slate-700/55 hover:border-slate-500/80'
+            } cursor-grab active:cursor-grabbing`}
+          style={{ backgroundColor: '#0f172a', opacity: isDragging ? 0.35 : 1 }}
+          {...(!isPending ? { ...dragAttrs, ...dragListeners } : {})}
+        >
+          <div className="flex items-center gap-1 px-1.5 pt-1 pb-0.5 bg-slate-900/60 shrink-0">
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDot} ${isOnline ? 'animate-pulse' : ''}`} />
+            <span className="text-[8px] font-mono text-slate-400 truncate flex-1 leading-none">
+              {machine.hostname.length > 11 ? machine.hostname.slice(0, 10) + '…' : machine.hostname}
+            </span>
+          </div>
+          {isLocked ? (
+            <div className="flex-1 flex flex-col items-center justify-center gap-0.5 px-1 bg-amber-950/10">
+              <span className="text-[7px] font-semibold leading-none" style={{ color: isPending ? '#f59e0b' : '#38bdf8' }}>
+                {isPending ? '⏳ Pending' : '↗ Moving'}
+              </span>
+            </div>
+          ) : (
+            <div className="flex-1 px-1.5 pb-1 flex flex-col justify-end gap-0.5">
+              <div className="space-y-px">
+                <div className="flex justify-between">
+                  <span className="text-[7px] text-slate-600">CPU</span>
+                  <span className="text-[7px] font-mono" style={{ color: cpuColor }}>{cpu != null ? `${cpu}%` : '—'}</span>
+                </div>
+                <div className="h-[3px] bg-slate-800 rounded-full overflow-hidden">
+                  <div className="h-full transition-all rounded-full" style={{ width: `${cpu ?? 0}%`, backgroundColor: cpuColor }} />
+                </div>
+              </div>
+              <div className="space-y-px">
+                <div className="flex justify-between">
+                  <span className="text-[7px] text-slate-600">RAM</span>
+                  <span className="text-[7px] font-mono" style={{ color: ramColor }}>{ram != null ? `${ram}%` : '—'}</span>
+                </div>
+                <div className="h-[3px] bg-slate-800 rounded-full overflow-hidden">
+                  <div className="h-full transition-all rounded-full" style={{ width: `${ram ?? 0}%`, backgroundColor: ramColor }} />
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="h-1.5 bg-slate-800/50 flex items-center justify-center shrink-0">
+            <div className="w-8 h-0.5 bg-slate-700/80 rounded-full" />
+          </div>
+        </div>
+        {hasError && (
+          <span className="absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-red-400 bg-slate-900 border border-red-700/40 rounded px-1.5 py-0.5 z-20 pointer-events-none">
+            Unassign machine first
+          </span>
+        )}
+      </div>
+    );
+  }
 
   return (
     <HoverCard openDelay={400} closeDelay={100}>
@@ -888,94 +983,115 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
           style={{ position: 'absolute', left: slot.x, top: slot.y, width: SLOT_W, height: SLOT_H }}
           className="cursor-default group"
         >
-          {/* Monitor bezel — drag handle in manage mode */}
           <div
             ref={setDragRef}
             className={`w-full h-full rounded-lg border-2 flex flex-col overflow-hidden transition-all
-              ${isOver ? 'border-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.4)]' : isLocked ? 'border-amber-700/60' : 'border-slate-600 hover:border-slate-500'}
+              ${isOver     ? 'border-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.3)]'
+              : isLocked   ? 'border-amber-700/40'
+              : 'border-slate-700/55 hover:border-slate-500/80'
+              }
               ${manageMode && !isLocked ? 'cursor-grab active:cursor-grabbing' : ''}`}
             style={{ backgroundColor: '#0f172a', opacity: isDragging ? 0.35 : 1 }}
             {...(manageMode && machine && !isPending ? { ...dragAttrs, ...dragListeners } : {})}
           >
-            {/* Screen top bar */}
-            <div className="flex items-center gap-1 px-1.5 pt-1 pb-0.5 bg-slate-900/60">
+            {/* Top bar */}
+            <div className="flex items-center gap-1 px-1.5 pt-1 pb-0.5 bg-slate-900/60 shrink-0">
               <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDot} ${isOnline ? 'animate-pulse' : ''}`} />
-              <span className="text-[8px] font-mono text-slate-400 truncate flex-1 leading-none">{machine.hostname.slice(0, 11)}</span>
+              <span className="text-[8px] font-mono text-slate-400 truncate flex-1 leading-none">
+                {machine.hostname.length > 11 ? machine.hostname.slice(0, 10) + '…' : machine.hostname}
+              </span>
             </div>
 
-            {/* Metrics */}
-            <div className="flex-1 px-1.5 pb-1.5 flex flex-col justify-end gap-0.5">
-              <div className="space-y-px">
-                <div className="flex justify-between">
-                  <span className="text-[7px] text-slate-500">CPU</span>
-                  <span className="text-[7px] font-mono" style={{ color: cpuColor }}>{cpu != null ? `${cpu}%` : '—'}</span>
+            {/* Body */}
+            {isLocked ? (
+              /* Pending state — amber overlay */
+              <div className="flex-1 flex flex-col items-center justify-center gap-0.5 px-1 bg-amber-950/10">
+                <span className="text-[7px] font-semibold leading-none" style={{ color: isPending ? '#f59e0b' : '#38bdf8' }}>
+                  {isPending ? '⏳ Pending' : '↗ Moving'}
+                </span>
+                <span className="text-[6px] text-slate-600 text-center leading-tight mt-0.5">
+                  {isPending ? 'Task in progress' : 'Being unassigned'}
+                </span>
+              </div>
+            ) : (
+              /* Normal metrics */
+              <div className="flex-1 px-1.5 pb-1 flex flex-col justify-end gap-0.5">
+                <div className="space-y-px">
+                  <div className="flex justify-between">
+                    <span className="text-[7px] text-slate-600">CPU</span>
+                    <span className="text-[7px] font-mono" style={{ color: cpuColor }}>{cpu != null ? `${cpu}%` : '—'}</span>
+                  </div>
+                  <div className="h-[3px] bg-slate-800 rounded-full overflow-hidden">
+                    <div className="h-full transition-all rounded-full" style={{ width: `${cpu ?? 0}%`, backgroundColor: cpuColor }} />
+                  </div>
                 </div>
-                <div className="h-[3px] bg-slate-800 rounded-full overflow-hidden">
-                  <div className="h-full transition-all rounded-full" style={{ width: `${cpu ?? 0}%`, backgroundColor: cpuColor }} />
+                <div className="space-y-px">
+                  <div className="flex justify-between">
+                    <span className="text-[7px] text-slate-600">RAM</span>
+                    <span className="text-[7px] font-mono" style={{ color: ramColor }}>{ram != null ? `${ram}%` : '—'}</span>
+                  </div>
+                  <div className="h-[3px] bg-slate-800 rounded-full overflow-hidden">
+                    <div className="h-full transition-all rounded-full" style={{ width: `${ram ?? 0}%`, backgroundColor: ramColor }} />
+                  </div>
                 </div>
               </div>
-              <div className="space-y-px">
-                <div className="flex justify-between">
-                  <span className="text-[7px] text-slate-500">RAM</span>
-                  <span className="text-[7px] font-mono" style={{ color: ramColor }}>{ram != null ? `${ram}%` : '—'}</span>
-                </div>
-                <div className="h-[3px] bg-slate-800 rounded-full overflow-hidden">
-                  <div className="h-full transition-all rounded-full" style={{ width: `${ram ?? 0}%`, backgroundColor: ramColor }} />
-                </div>
-              </div>
-              {isPending    && <span className="text-[7px] text-amber-400 text-center leading-none mt-0.5">⏳ Pending</span>}
-              {isPendingOut && <span className="text-[7px] text-sky-400 text-center leading-none mt-0.5">↗ Moving…</span>}
-            </div>
+            )}
 
-            <div className="h-1.5 bg-slate-800/60 flex items-center justify-center">
-              <div className="w-8 h-0.5 bg-slate-700 rounded-full" />
+            {/* Monitor stand notch */}
+            <div className="h-1.5 bg-slate-800/50 flex items-center justify-center shrink-0">
+              <div className="w-8 h-0.5 bg-slate-700/80 rounded-full" />
             </div>
           </div>
 
-          {/* Occupied-slot delete is blocked — show tooltip instead */}
-          {manageMode && hasError && (
-            <span className="absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-red-400 bg-slate-900 border border-red-700/40 rounded px-1.5 py-0.5 z-20">
-              Cannot delete occupied slot
+          {hasError && (
+            <span className="absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-red-400 bg-slate-900 border border-red-700/40 rounded px-1.5 py-0.5 z-20 pointer-events-none">
+              Unassign machine first
             </span>
           )}
         </div>
       </HoverCardTrigger>
 
-      <HoverCardContent side="right">
-        <div className="space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-sm font-semibold text-slate-100">{machine.hostname}</p>
-              <p className="text-xs text-slate-500 mt-0.5">{machine.ipAddress ?? machine.macAddress}</p>
-            </div>
-            <span className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded-full shrink-0 ${
-              status === 'Online' ? 'bg-emerald-900/40 text-emerald-400' :
-              status === 'Pending' ? 'bg-amber-900/40 text-amber-400' :
-              'bg-slate-700/40 text-slate-400'}`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${statusDot}`} />
-              {status}
-            </span>
+      <HoverCardContent side="right" className="w-60 p-0 bg-[#0d1625] border-slate-700/60 shadow-xl">
+        {/* Header */}
+        <div className="px-3 pt-3 pb-2 border-b border-slate-700/40 flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-slate-100 truncate">{machine.hostname}</p>
+            <p className="text-[10px] text-slate-500 font-mono mt-0.5">{machine.ipAddress ?? machine.macAddress}</p>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            <MetricRow icon={Cpu}         label="CPU"      value={liveMetrics?.cpuPct   != null ? `${liveMetrics.cpuPct}%`    : '—'} />
-            <MetricRow icon={MemoryStick} label="RAM"      value={liveMetrics?.ramPct   != null ? `${liveMetrics.ramPct}%`    : '—'} />
-            <MetricRow icon={HardDrive}   label="Disk"     value={liveMetrics?.diskGb   != null ? `${liveMetrics.diskGb} GB`  : '—'} />
-            <MetricRow icon={ArrowUp}     label="Upload"   value={liveMetrics?.netUp    != null ? `${liveMetrics.netUp} kb/s` : '—'} />
-            <MetricRow icon={ArrowDown}   label="Download" value={liveMetrics?.netDown  != null ? `${liveMetrics.netDown} kb/s` : '—'} />
-            <MetricRow icon={User}        label="Employee" value={machine.assignedEmployeeName ?? 'Unassigned'} />
+          <Badge
+            variant="outline"
+            className={`text-[9px] px-1.5 py-0 h-auto shrink-0 border
+              ${status === 'Online'  ? 'border-emerald-700/50 text-emerald-400 bg-emerald-900/20'
+              : status === 'Pending' ? 'border-amber-700/50 text-amber-400 bg-amber-900/20'
+              :                        'border-slate-600/50 text-slate-400 bg-slate-800/40'}`}
+          >
+            <span className={`w-1 h-1 rounded-full mr-1 shrink-0 inline-block ${statusDot}`} />
+            {status ?? 'Offline'}
+          </Badge>
+        </div>
+        {/* Metrics grid */}
+        <div className="px-3 py-2.5 grid grid-cols-2 gap-1.5">
+          <MetricRow icon={Cpu}         label="CPU"  value={liveMetrics?.cpuPct  != null ? `${liveMetrics.cpuPct}%`      : '—'} />
+          <MetricRow icon={MemoryStick} label="RAM"  value={liveMetrics?.ramPct  != null ? `${liveMetrics.ramPct}%`      : '—'} />
+          <MetricRow icon={HardDrive}   label="Disk" value={liveMetrics?.diskGb  != null ? `${liveMetrics.diskGb} GB`    : '—'} />
+          <MetricRow icon={ArrowUp}     label="Up"   value={liveMetrics?.netUp   != null ? `${liveMetrics.netUp} kb/s`   : '—'} />
+          <MetricRow icon={ArrowDown}   label="Down" value={liveMetrics?.netDown != null ? `${liveMetrics.netDown} kb/s` : '—'} />
+          <MetricRow icon={User}        label="User" value={machine.assignedEmployeeName ?? 'Unassigned'} />
+        </div>
+        {/* System info */}
+        {(machine.os || machine.cpu) && (
+          <div className="px-3 pb-2 border-t border-slate-700/30 pt-2 space-y-0.5">
+            {machine.os  && <p className="text-[10px] text-slate-500 truncate">{machine.os}</p>}
+            {machine.cpu && <p className="text-[10px] text-slate-500 truncate">{machine.cpu}</p>}
           </div>
-          {(machine.os || machine.cpu) && (
-            <div className="pt-2 border-t border-slate-700/50 space-y-0.5">
-              {machine.os  && <p className="text-[11px] text-slate-500">{machine.os}</p>}
-              {machine.cpu && <p className="text-[11px] text-slate-500">{machine.cpu}</p>}
-            </div>
-          )}
+        )}
+        {/* CTA */}
+        <div className="px-3 pb-3">
           <button
             onClick={() => navigate(`/machines/${machine.id}`)}
-            className="w-full mt-1 px-3 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"
+            className="w-full px-3 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"
           >
-            Manage Machine
+            View details
           </button>
         </div>
       </HoverCardContent>

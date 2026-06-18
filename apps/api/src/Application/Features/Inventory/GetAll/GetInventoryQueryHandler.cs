@@ -12,9 +12,7 @@ public class GetInventoryQueryHandler(IInventoryRepository repo)
         GetInventoryQuery request, CancellationToken ct)
     {
         var items = await repo.GetAllAsync(ct);
-        var dtos = items
-            .Select(i => new InventoryDto(i.Id, i.Name, i.Type, i.SerialNumber, i.AssignedMachineId, i.AssignedAt, i.CreatedAt))
-            .ToList();
+        var dtos = items.Select(i => i.ToDto()).ToList();
         return Result.Ok<IReadOnlyList<InventoryDto>>(dtos);
     }
 }

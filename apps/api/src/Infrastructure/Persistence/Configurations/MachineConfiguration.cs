@@ -28,6 +28,9 @@ public class MachineConfiguration : IEntityTypeConfiguration<Machine>
             .HasMaxLength(10)
             .HasDefaultValue(ContainerType.OneToOne);
 
+        builder.Property(m => m.Notes).HasMaxLength(2000);
+        builder.Property(m => m.Tags).HasColumnType("text[]");
+
         builder.HasIndex(m => m.MacAddress).IsUnique();
 
         builder.HasOne(m => m.AssignedEmployee)

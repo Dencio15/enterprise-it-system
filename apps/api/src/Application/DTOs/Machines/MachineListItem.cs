@@ -11,5 +11,7 @@ public record MachineListItem(
     string Status,
     string? AssignedEmployeeId,
     string? AssignedEmployeeName,
+    string? Notes,
+    List<string> Tags,
     DateTimeOffset RegisteredAt,
     DateTimeOffset? LastSeenAt);

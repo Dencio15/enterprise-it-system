@@ -8,10 +8,15 @@ namespace EnterpriseIT.Infrastructure.Repositories;
 public class InventoryRepository(AppDbContext db) : IInventoryRepository
 {
     public async Task<IReadOnlyList<Inventory>> GetAllAsync(CancellationToken ct = default) =>
-        await db.Inventory.OrderBy(i => i.Name).ToListAsync(ct);
+        await db.Inventory
+            .Include(i => i.AssignedEmployee)
+            .OrderBy(i => i.Name)
+            .ToListAsync(ct);
 
     public Task<Inventory?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
-        db.Inventory.FindAsync([id], ct).AsTask();
+        db.Inventory
+            .Include(i => i.AssignedEmployee)
+            .FirstOrDefaultAsync(i => i.Id == id, ct);
 
     public async Task AddAsync(Inventory item, CancellationToken ct = default) =>
         await db.Inventory.AddAsync(item, ct);

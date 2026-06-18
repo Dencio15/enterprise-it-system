@@ -4,88 +4,100 @@ public class Employee
 {
     public Guid Id { get; private set; }
     public string FirstName { get; private set; } = default!;
+    public string? MiddleName { get; private set; }
     public string LastName { get; private set; } = default!;
-    public string Email { get; private set; } = default!;
-    public string Role { get; private set; } = "employee";
-    public string Status { get; private set; } = "active";
-
-    // Work / position
-    public string? Position { get; private set; }
-    public string? Department { get; private set; }
-    public string? SalaryType { get; private set; }
-    public decimal? SalaryRate { get; private set; }
-    public decimal? CommissionRate { get; private set; }
-
-    // Financial tracking (cached)
-    public decimal Balance { get; private set; } = 0;
-    public decimal OutstandingDebt { get; private set; } = 0;
-
-    // Employment
+    public string? Suffix { get; private set; }
+    public string? Phone { get; private set; }
+    public DateOnly? DateOfBirth { get; private set; }
+    public string? Gender { get; private set; }
+    public string? MaritalStatus { get; private set; }
+    public string? Address { get; private set; }
+    public string? EmergencyContactName { get; private set; }
+    public string? EmergencyContactPhone { get; private set; }
     public DateOnly? HireDate { get; private set; }
-    public DateOnly? TerminationDate { get; private set; }
-    public string? Notes { get; private set; }
-    public bool IsActive { get; private set; } = true;
+    public string EmploymentStatus { get; private set; } = "Active";
+    public string? EmploymentType { get; private set; }
+    public Guid? DepartmentId { get; private set; }
+    public Guid? PositionId { get; private set; }
+    public string? ProfilePhoto { get; private set; }
+
+    public Department? Department { get; private set; }
+    public Position? Position { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
     // Computed — not stored in DB
-    public string Name => $"{FirstName} {LastName}".Trim();
+    public string Name => $"{FirstName} {MiddleName} {LastName}".Replace("  ", " ").Trim();
 
     private Employee() { }
 
     public static Employee Create(
-        string firstName, string lastName, string email,
-        string? role = null, string? status = null,
-        string? position = null, string? department = null,
-        string? salaryType = null, decimal? salaryRate = null, decimal? commissionRate = null,
-        DateOnly? hireDate = null, DateOnly? terminationDate = null, string? notes = null)
+        string firstName, string lastName,
+        string? middleName = null, string? suffix = null,
+        string? phone = null, DateOnly? dateOfBirth = null,
+        string? gender = null, string? maritalStatus = null,
+        string? address = null,
+        string? emergencyContactName = null, string? emergencyContactPhone = null,
+        DateOnly? hireDate = null, string? employmentStatus = null,
+        string? employmentType = null,
+        Guid? departmentId = null, Guid? positionId = null,
+        string? profilePhoto = null)
     {
         return new Employee
         {
             Id = Guid.NewGuid(),
             FirstName = firstName.Trim(),
+            MiddleName = middleName?.Trim(),
             LastName = lastName.Trim(),
-            Email = email.Trim(),
-            Role = role?.Trim() ?? "employee",
-            Status = status?.Trim() ?? "active",
-            Position = position?.Trim(),
-            Department = department?.Trim(),
-            SalaryType = salaryType?.Trim(),
-            SalaryRate = salaryRate,
-            CommissionRate = commissionRate,
+            Suffix = suffix?.Trim(),
+            Phone = phone?.Trim(),
+            DateOfBirth = dateOfBirth,
+            Gender = gender?.Trim(),
+            MaritalStatus = maritalStatus?.Trim(),
+            Address = address?.Trim(),
+            EmergencyContactName = emergencyContactName?.Trim(),
+            EmergencyContactPhone = emergencyContactPhone?.Trim(),
             HireDate = hireDate,
-            TerminationDate = terminationDate,
-            Notes = notes?.Trim(),
-            IsActive = true,
-            Balance = 0,
-            OutstandingDebt = 0,
+            EmploymentStatus = employmentStatus?.Trim() ?? "Active",
+            EmploymentType = employmentType?.Trim(),
+            DepartmentId = departmentId,
+            PositionId = positionId,
+            ProfilePhoto = profilePhoto?.Trim(),
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow,
         };
     }
 
     public void Update(
-        string firstName, string lastName, string email,
-        string? role, string? status,
-        string? position, string? department,
-        string? salaryType, decimal? salaryRate, decimal? commissionRate,
-        DateOnly? hireDate, DateOnly? terminationDate, string? notes, bool isActive)
+        string firstName, string lastName,
+        string? middleName, string? suffix,
+        string? phone, DateOnly? dateOfBirth,
+        string? gender, string? maritalStatus,
+        string? address,
+        string? emergencyContactName, string? emergencyContactPhone,
+        DateOnly? hireDate, string? employmentStatus,
+        string? employmentType,
+        Guid? departmentId, Guid? positionId,
+        string? profilePhoto)
     {
         FirstName = firstName.Trim();
+        MiddleName = middleName?.Trim();
         LastName = lastName.Trim();
-        Email = email.Trim();
-        Role = role?.Trim() ?? "employee";
-        Status = status?.Trim() ?? "active";
-        Position = position?.Trim();
-        Department = department?.Trim();
-        SalaryType = salaryType?.Trim();
-        SalaryRate = salaryRate;
-        CommissionRate = commissionRate;
+        Suffix = suffix?.Trim();
+        Phone = phone?.Trim();
+        DateOfBirth = dateOfBirth;
+        Gender = gender?.Trim();
+        MaritalStatus = maritalStatus?.Trim();
+        Address = address?.Trim();
+        EmergencyContactName = emergencyContactName?.Trim();
+        EmergencyContactPhone = emergencyContactPhone?.Trim();
         HireDate = hireDate;
-        TerminationDate = terminationDate;
-        Notes = notes?.Trim();
-        IsActive = isActive;
+        EmploymentStatus = employmentStatus?.Trim() ?? "Active";
+        EmploymentType = employmentType?.Trim();
+        DepartmentId = departmentId;
+        PositionId = positionId;
+        ProfilePhoto = profilePhoto?.Trim();
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 }

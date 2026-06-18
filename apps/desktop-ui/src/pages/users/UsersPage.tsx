@@ -144,7 +144,7 @@ export function UsersPage() {
 function CreateUserDialog({ onClose }: { onClose: () => void }) {
   const create = useCreateUser();
   const { data: allEmployees = [] } = useEmployees();
-  const itEmployees = allEmployees.filter((e) => e.department?.toLowerCase() === 'it');
+  const itEmployees = allEmployees.filter((e) => e.departmentName?.toLowerCase() === 'it');
 
   const [username, setUsername]     = useState('');
   const [email, setEmail]           = useState('');
@@ -201,7 +201,7 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
             >
               <option value="">— select —</option>
               {itEmployees.map((emp) => (
-                <option key={emp.id} value={emp.id}>{emp.name}{emp.email ? ` (${emp.email})` : ''}</option>
+                <option key={emp.id} value={emp.id}>{emp.name}{emp.phone ? ` (${emp.phone})` : ''}</option>
               ))}
             </select>
             {itEmployees.length === 0 && (

@@ -6,6 +6,10 @@ import type { Machine, MachineStatus } from '@enterprise-it/shared';
 import { useMachineStore } from '@/store/machineStore';
 import { useMachineSubscription } from '@/features/machines/useMachineSubscription';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
+import { Badge } from '@/components/ui/badge';
+import { useNavigate } from 'react-router-dom';
+
+type StatusFilter = 'all' | 'Online' | 'Offline' | 'Pending';
 
 interface Props {
   machines: Machine[];
@@ -14,12 +18,27 @@ interface Props {
 }
 
 export function MachinePool({ machines, placedMachineIds, manageMode }: Props) {
-  const [search, setSearch] = useState('');
+  const [search, setSearch]     = useState('');
   const [collapsed, setCollapsed] = useState(false);
+  const [filter, setFilter]     = useState<StatusFilter>('all');
+  const liveStatus = useMachineStore((s) => s.liveStatus);
+
   const unplaced = machines.filter((m) => !placedMachineIds.has(m.id));
+
+  const getStatus = (m: Machine) => (liveStatus[m.id] as string | undefined) ?? m.status;
+
+  const byFilter = filter === 'all' ? unplaced : unplaced.filter((m) => getStatus(m) === filter);
   const filtered = search.trim()
-    ? unplaced.filter((m) => m.hostname.toLowerCase().includes(search.toLowerCase()))
-    : unplaced;
+    ? byFilter.filter((m) => m.hostname.toLowerCase().includes(search.toLowerCase()))
+    : byFilter;
+
+  // Count per status for tab badges
+  const counts = {
+    all:     unplaced.length,
+    Online:  unplaced.filter((m) => getStatus(m) === 'Online').length,
+    Offline: unplaced.filter((m) => getStatus(m) === 'Offline').length,
+    Pending: unplaced.filter((m) => getStatus(m) === 'Pending').length,
+  };
 
   // Auto-collapse when all machines are placed
   useEffect(() => {
@@ -60,34 +79,59 @@ export function MachinePool({ machines, placedMachineIds, manageMode }: Props) {
       className={`w-56 shrink-0 flex flex-col border-l transition-colors
         ${isOver && manageMode ? 'bg-blue-950/40 border-blue-500/50' : 'bg-[#0d1625] border-slate-700/50'}`}
     >
-      <div className="px-3 py-2.5 border-b border-slate-700/50 space-y-2">
-        <div className="flex items-center justify-between">
+      <div className="border-b border-slate-700/50">
+        {/* Header row */}
+        <div className="flex items-center justify-between px-3 py-2">
           <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Unassigned</p>
-          <div className="flex items-center gap-2">
-            <p className="text-[10px] text-slate-600">{unplaced.length} machine{unplaced.length !== 1 ? 's' : ''}</p>
-            <button
-              onClick={() => setCollapsed(true)}
-              title="Collapse panel"
-              className="text-slate-600 hover:text-slate-400 transition-colors"
-            >
-              <ChevronRight size={10} />
-            </button>
-          </div>
+          <button
+            onClick={() => setCollapsed(true)}
+            title="Collapse panel"
+            className="text-slate-600 hover:text-slate-400 transition-colors"
+          >
+            <ChevronRight size={10} />
+          </button>
         </div>
-        <div className="relative">
-          <Search size={10} className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+
+        {/* Filter tabs */}
+        <div className="flex items-center px-2 pb-1.5 gap-0.5">
+          {(['all', 'Online', 'Offline', 'Pending'] as const).map((f) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={`flex items-center gap-1 px-2 py-0.5 rounded text-[9px] transition-colors ${
+                filter === f
+                  ? 'bg-slate-700/70 text-slate-200'
+                  : 'text-slate-500 hover:text-slate-400 hover:bg-slate-800/40'
+              }`}
+            >
+              <span className="capitalize">{f}</span>
+              {counts[f] > 0 && (
+                <span className={`text-[8px] font-mono ${
+                  f === 'Online' ? 'text-emerald-500' : f === 'Offline' ? 'text-slate-500' : f === 'Pending' ? 'text-amber-500' : 'text-slate-500'
+                }`}>{counts[f]}</span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {/* Search */}
+        <div className="relative px-2 pb-2">
+          <Search size={9} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter…"
-            className="w-full pl-6 pr-2 py-1 text-[10px] bg-slate-800/60 border border-slate-700/50 rounded text-slate-300 placeholder-slate-600 focus:outline-none focus:border-slate-500 transition-colors"
+            placeholder="Search hostname…"
+            className="w-full pl-5 pr-2 py-1 text-[10px] bg-slate-800/50 border border-slate-700/40 rounded text-slate-300 placeholder-slate-600 focus:outline-none focus:border-slate-500 transition-colors"
           />
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
         {filtered.length === 0 && (
           <p className="text-[10px] text-slate-600 text-center py-6">
-            {isOver && manageMode ? 'Drop to unassign' : search ? 'No matches' : 'All machines placed'}
+            {isOver && manageMode ? 'Drop to unassign'
+              : search ? 'No matches'
+              : filter !== 'all' ? `No ${filter.toLowerCase()} unassigned`
+              : 'All machines placed'}
           </p>
         )}
         {filtered.map((m) => (
@@ -106,6 +150,7 @@ export function MachinePool({ machines, placedMachineIds, manageMode }: Props) {
 }
 
 function PoolCard({ machine, draggable }: { machine: Machine; draggable: boolean }) {
+  const navigate    = useNavigate();
   useMachineSubscription(machine.id);
   const liveMetrics = useMachineStore((s) => s.liveMetrics[machine.id]);
   const liveStatus  = useMachineStore((s) => s.liveStatus[machine.id]);
@@ -170,8 +215,8 @@ function PoolCard({ machine, draggable }: { machine: Machine; draggable: boolean
     </div>
   );
 
-  // Don't show hover card while dragging — it would float oddly
-  if (isDragging) return card;
+  // No hover card in manage/edit mode or while dragging
+  if (draggable || isDragging) return card;
 
   return (
     <HoverCard openDelay={400} closeDelay={100}>
@@ -182,13 +227,16 @@ function PoolCard({ machine, draggable }: { machine: Machine; draggable: boolean
         className="w-64 p-0 bg-[#0d1625] border-slate-700/60 shadow-2xl"
       >
         {/* Header */}
-        <div className="px-3 py-2.5 border-b border-slate-700/50 flex items-center justify-between">
+        <div className="px-3 py-2.5 border-b border-slate-700/50 flex items-center justify-between gap-2">
           <p className="text-xs font-mono font-semibold text-slate-200 truncate">{machine.hostname}</p>
-          <span className={`text-[9px] px-1.5 py-0.5 rounded border ${
-            status === 'Online'  ? 'bg-emerald-900/40 text-emerald-400 border-emerald-700/40' :
-            status === 'Pending' ? 'bg-amber-900/40 text-amber-400 border-amber-700/40' :
-                                   'bg-slate-700/40 text-slate-400 border-slate-600/40'
-          }`}>{status}</span>
+          <Badge
+            variant="outline"
+            className={`text-[9px] px-1.5 py-0 h-auto shrink-0 ${
+              status === 'Online'  ? 'border-emerald-700/50 text-emerald-400 bg-emerald-900/20' :
+              status === 'Pending' ? 'border-amber-700/50 text-amber-400 bg-amber-900/20' :
+                                     'border-slate-600/50 text-slate-400 bg-slate-800/40'
+            }`}
+          >{status}</Badge>
         </div>
 
         <div className="px-3 py-2.5 space-y-2.5">
@@ -229,6 +277,16 @@ function PoolCard({ machine, draggable }: { machine: Machine; draggable: boolean
               <Row label="Last seen" value={new Date(machine.lastSeenAt).toLocaleString()} />
             </div>
           )}
+        </div>
+
+        {/* CTA */}
+        <div className="px-3 pb-3 border-t border-slate-700/40 pt-2.5">
+          <button
+            onClick={() => navigate(`/machines/${machine.id}`)}
+            className="w-full px-3 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"
+          >
+            View details
+          </button>
         </div>
       </HoverCardContent>
     </HoverCard>

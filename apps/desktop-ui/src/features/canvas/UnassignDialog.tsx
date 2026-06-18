@@ -2,6 +2,9 @@ import { useState } from 'react';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
 
 interface Props {
   hostname: string;
@@ -25,28 +28,21 @@ export function UnassignDialog({ hostname, roomName, onConfirm, onCancel }: Prop
         </DialogHeader>
 
         <div className="space-y-1.5">
-          <label className="text-xs text-slate-400">Reason (optional)</label>
-          <textarea
+          <Label className="text-xs">Reason (optional)</Label>
+          <Textarea
             autoFocus
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && e.metaKey) onConfirm(reason); }}
             rows={2}
             placeholder="e.g. maintenance required"
-            className="input-base w-full resize-none text-xs"
+            className="text-xs resize-none"
           />
         </div>
 
         <DialogFooter>
-          <button onClick={onCancel} className="px-4 py-2 text-xs text-slate-400 hover:text-slate-200 rounded-lg transition-colors">
-            Cancel
-          </button>
-          <button
-            onClick={() => onConfirm(reason)}
-            className="px-4 py-2 text-xs text-white bg-red-600 hover:bg-red-500 rounded-lg transition-colors"
-          >
-            Remove
-          </button>
+          <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+          <Button variant="destructive" size="sm" onClick={() => onConfirm(reason)}>Remove from slot</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

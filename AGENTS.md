@@ -1,0 +1,211 @@
+# AGENTS.md
+
+This file provides guidance to Codex (Codex.ai/code) when working with code in this repository.
+
+# Enterprise IT System — Codex Guide
+
+> Full architecture details: [docs/architecture.md](docs/architecture.md)
+
+---
+
+## MONOREPO LAYOUT
+
+```
+enterprise-it-system/
+├── apps/
+│   ├── api/               # ASP.NET Core backend (Clean Architecture)
+│   ├── desktop-ui/        # Tauri 2 + React frontend
+│   └── agent/             # Rust Windows Service
+├── packages/
+│   └── shared/            # TypeScript types + SignalR/API contracts
+├── docs/                  # Architecture docs, ADRs, protocol specs
+├── infrastructure/
+│   └── postgres/          # schema.sql, migrations
+├── bootstrap/             # PowerShell dev-start scripts
+├── scripts/               # DB init, deploy scripts
+├── docker-compose.yml
+├── pnpm-workspace.yaml
+└── AGENTS.md
+```
+
+---
+
+## PREREQUISITES
+
+- Node.js 20+ and pnpm 9+
+- Rust stable toolchain — `rustup update stable`
+- .NET 10 SDK
+- PostgreSQL 16+ (or Docker)
+
+---
+
+## DEVELOPMENT COMMANDS
+
+### First-time setup
+```powershell
+pnpm install                                  # all JS/TS workspace deps
+cd apps/api; dotnet restore                   # .NET packages
+cd apps/agent; cargo build                    # Rust crates
+```
+
+### Start local database
+```powershell
+docker-compose up -d                          # Postgres on localhost:5432
+./scripts/init-db.ps1                         # create schema + seed
+```
+
+### Run (dev mode)
+```powershell
+./bootstrap/start-all.ps1                     # starts all three services
+# OR individually:
+cd apps/api;        dotnet run                # backend  → http://localhost:5064
+pnpm --filter desktop-ui dev                  # frontend → Tauri dev window
+cd apps/agent;      cargo run                 # agent    (process, not service)
+```
+
+### Database migrations
+```powershell
+cd apps/api
+dotnet ef migrations add <MigrationName> --project src/Infrastructure --startup-project src/Api
+dotnet ef database update
+```
+
+### Tests
+```powershell
+pnpm --filter desktop-ui test                 # frontend unit tests
+cd apps/api;   dotnet test                    # backend unit + integration
+cd apps/agent; cargo test                     # agent unit tests
+```
+
+### Production build
+```powershell
+pnpm --filter desktop-ui build               # Tauri release bundle
+cd apps/api;   dotnet publish -c Release
+cd apps/agent; cargo build --release
+```
+
+---
+
+## ENVIRONMENT VARIABLES
+
+### `apps/api/.env` (copy from `.env.example`)
+```
+DATABASE_URL=Host=localhost;Database=enterprise_it;Username=postgres;Password=postgres
+JWT_SECRET=<32+ char random string>
+AGENT_WS_PORT=5001
+CORS_ORIGIN=http://localhost:1420
+```
+
+### `apps/agent/config.toml`
+```toml
+api_url     = "https://localhost:5000"
+ws_url      = "ws://localhost:5001/ws/agent"
+machine_token = ""          # populated automatically on first registration
+log_level   = "info"
+```
+
+---
+
+## BACKEND LAYER RULES (ASP.NET CORE)
+
+```
+HTTP Request
+  → Controller   (validate input, call handler, return HTTP response)
+  → Application  (MediatR Command/Query handler, orchestrate, return Result<T>)
+  → Domain       (entities, domain events, value objects — no EF, no HTTP)
+  → Infrastructure (EF Core repos, SignalR, external services)
+  → PostgreSQL
+```
+
+**Enforce these — never skip layers:**
+- Controllers call MediatR `Send()` only — no service/repo calls from controllers
+- Application handlers depend on `IRepository<T>` interfaces, never concrete EF types
+- Domain entities have zero infrastructure or framework references
+- SignalR hub methods only broadcast — no business logic inside hubs
+- DTOs live in `Application/DTOs/` — never return Domain entities from controllers
+
+---
+
+## AGENT ↔ BACKEND PROTOCOL
+
+The Rust agent uses **raw WebSocket** at `/ws/agent` — **not SignalR**.  
+SignalR is used only for the UI ↔ backend connection.  
+See full spec: [docs/agent-protocol.md](docs/agent-protocol.md)
+
+### Agent → Backend
+```json
+{ "type": "metrics", "machineId": "uuid", "cpu": 32, "ram": 68, "disk": 120, "netUp": 10, "netDown": 5 }
+{ "type": "heartbeat", "machineId": "uuid" }
+{ "type": "startup", "mac": "...", "hostname": "...", "os": "...", "cpu": "...", "ram": 16384, "ip": "..." }
+```
+
+### Backend → Agent
+```json
+{ "type": "command", "taskId": "uuid", "action": "shutdown", "payload": {} }
+{ "type": "ack", "taskId": "uuid" }
+```
+
+### Agent registration (first boot, no auth required)
+```
+POST /api/agent/register
+Body:  { mac, hostname, os, cpu, ram, ip }
+Response: { machineToken, machineId }
+```
+Agent writes `machineToken` to `config.toml`. All subsequent requests use `Authorization: Bearer <machineToken>`.
+
+---
+
+## DATABASE NOTES
+
+### Metrics retention (critical — do not skip)
+`machine_metrics` grows ~1.7M rows/day per 100 machines at 5-second intervals.  
+A nightly backend `IHostedService` (`MetricsRetentionService`) must:
+1. Aggregate rows older than 24h into `machine_metrics_1m` (1-minute averages)
+2. Delete raw `machine_metrics` rows older than 24h
+3. Delete `machine_metrics_1m` rows older than 7 days
+
+### Canvas layout ownership
+`slotIndex` is stored only inside `canvas_layouts.layout_json` — it is **not** a column on `machines`.  
+Machine features never read canvas data. Canvas features never write to `machines`.
+
+### Optimistic concurrency on canvas
+`canvas_layouts.updated_at` is sent by the client with every save.  
+Backend returns `409 Conflict` if it doesn't match — client must re-fetch and retry.
+
+---
+
+## CODING CONVENTIONS
+
+### TypeScript (frontend + shared package)
+- All shared types and contracts come from `packages/shared/` — never re-declare them in `desktop-ui`
+- Server state → TanStack Query. Client/UI state → Zustand. Never mix them. Auth token lives in `store/authStore.ts`; theme in `store/themeStore.ts`.
+- `pages/` = route-level shell components (data wiring + layout). `features/` = hooks, business components, non-route logic.
+- All API calls go through `lib/api-client/` — no raw `fetch()` elsewhere
+- `components/ui/` contains shadcn/ui primitives — do not hand-edit these files; regenerate via shadcn CLI if needed
+
+### C# (backend)
+- Use `FluentResults` `Result<T>` for Application layer returns — no exceptions for control flow
+- EF Core entity configurations go in `Infrastructure/Persistence/Configurations/` — not in `AppDbContext.OnModelCreating`
+- One command DTO and one query DTO per feature — they don't share shapes
+- `AuditLog` writes happen inside Application handlers, not in controllers or infrastructure
+- Email is sent via `MailKitEmailService`; PDFs are generated via `QuestPdfService` (QuestPDF lib) — both registered in `Infrastructure/DependencyInjection.cs`
+- Domain entities: Machine, MachineMetric, MachineMetric1m, AppTask, CanvasLayout, Inventory, Employee, Form, FormActionToken, User, UserSettings, AuditLog
+
+### Rust (agent)
+- `unwrap()` is banned outside of tests — use `?` or explicit error handling
+- No blocking operations on the tokio runtime — use `tokio::task::spawn_blocking` for sync OS calls
+- All command handlers must validate before executing
+- Agent never decides anything — if a decision is needed, it queries the backend
+
+---
+
+## CRITICAL RULES
+
+1. No direct DB access from the frontend
+2. No business logic in the UI or in the Rust agent
+3. Backend owns all state transitions
+4. Every state-changing action writes an audit log entry
+5. Never `unwrap()` in Rust production code
+6. Never expose Domain entities from API responses — always map to DTOs
+7. Canvas layout data stays in `canvas_layouts` — never on the `machines` table
+8. Agent communicates via raw WebSocket, not SignalR

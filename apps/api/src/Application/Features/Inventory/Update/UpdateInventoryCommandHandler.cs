@@ -1,4 +1,5 @@
 using EnterpriseIT.Application.DTOs.Inventory;
+using EnterpriseIT.Application.Features.Inventory;
 using EnterpriseIT.Application.Interfaces;
 using FluentResults;
 using MediatR;
@@ -17,12 +18,23 @@ public class UpdateInventoryCommandHandler(IInventoryRepository repo, IAuditServ
         if (item is null)
             return Result.Fail<InventoryDto>("Item not found.");
 
-        // Inventory entity needs an Update method — add it inline via a workaround via Update
-        // The domain entity doesn't have Update yet; we handle this in the entity
-        item.UpdateDetails(request.Name.Trim(), request.Type?.Trim(), request.SerialNumber?.Trim());
+        item.UpdateDetails(
+            request.Name.Trim(), request.Type?.Trim(), request.SerialNumber?.Trim(),
+            request.Status?.Trim(), request.Condition?.Trim(),
+            request.Vendor?.Trim(), request.PurchasePrice,
+            request.PurchaseDate, request.WarrantyExpiresAt,
+            request.Notes?.Trim());
+
+        if (request.AssignedMachineId.HasValue)
+            item.AssignToMachine(request.AssignedMachineId.Value);
+        else if (request.AssignedEmployeeId.HasValue)
+            item.AssignToEmployee(request.AssignedEmployeeId.Value);
+        else
+            item.Unassign();
+
         await repo.SaveChangesAsync(ct);
         await audit.LogAsync("Inventory", "Updated", item.Id, null, $"name={item.Name}", ct);
 
-        return Result.Ok(new InventoryDto(item.Id, item.Name, item.Type, item.SerialNumber, item.AssignedMachineId, item.AssignedAt, item.CreatedAt));
+        return Result.Ok(item.ToDto());
     }
 }

@@ -1,6 +1,7 @@
 using EnterpriseIT.Application.Features.Machines.GetAll;
 using EnterpriseIT.Application.Features.Machines.GetMetrics;
 using EnterpriseIT.Application.Features.Machines.Register;
+using EnterpriseIT.Application.Features.Machines.Update;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -27,6 +28,16 @@ public class MachinesController(ISender sender) : ControllerBase
         return Ok(result.Value);
     }
 
+    [Authorize]
+    [HttpPatch("/api/machines/{id:guid}")]
+    public async Task<IActionResult> UpdateMachine(Guid id, [FromBody] UpdateMachineBody body, CancellationToken ct)
+    {
+        var result = await sender.Send(new UpdateMachineCommand(id, body.Notes, body.Tags), ct);
+        if (result.IsFailed)
+            return result.Errors[0].Message == "Machine not found." ? NotFound() : BadRequest(new { error = result.Errors[0].Message });
+        return Ok(result.Value);
+    }
+
     /// <summary>Called by the Rust agent on first boot (no auth required).</summary>
     [HttpPost("/api/agent/register")]
     public async Task<IActionResult> Register([FromBody] RegisterMachineCommand command, CancellationToken ct)
@@ -41,3 +52,5 @@ public class MachinesController(ISender sender) : ControllerBase
             : Ok(result.Value);
     }
 }
+
+public record UpdateMachineBody(string? Notes, List<string>? Tags);

@@ -13,6 +13,8 @@ export interface Machine {
   containerType: ContainerType;
   assignedEmployeeId: string | null;
   assignedEmployeeName: string | null;
+  notes: string | null;
+  tags: string[];
   registeredAt: string;
   lastSeenAt: string | null;
 }

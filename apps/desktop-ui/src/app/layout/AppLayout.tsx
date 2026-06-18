@@ -8,7 +8,7 @@ export function AppLayout() {
   return (
     <SidebarProvider>
       <Sidebar />
-      <main className="flex-1 p-6 overflow-auto ">
+      <main className="flex-1 min-h-0 flex flex-col px-6 pb-6 overflow-auto">
         <Outlet />
       </main>
     </SidebarProvider>

@@ -16,14 +16,47 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 -- ─────────────────────────────────────────────
+-- DEPARTMENTS
+-- ─────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS departments (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name       VARCHAR(100) NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- ─────────────────────────────────────────────
+-- POSITIONS
+-- ─────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS positions (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name       VARCHAR(100) NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- ─────────────────────────────────────────────
 -- EMPLOYEES
 -- ─────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS employees (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name        VARCHAR(255) NOT NULL,
-    department  VARCHAR(100),
-    email       VARCHAR(255),
-    created_at  TIMESTAMPTZ DEFAULT now()
+    id                        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    first_name                VARCHAR(100) NOT NULL,
+    middle_name               VARCHAR(100),
+    last_name                 VARCHAR(100) NOT NULL,
+    suffix                    VARCHAR(20),
+    phone                     VARCHAR(30),
+    date_of_birth             DATE,
+    gender                    VARCHAR(20),
+    marital_status            VARCHAR(30),
+    address                   TEXT,
+    emergency_contact_name    VARCHAR(255),
+    emergency_contact_phone   VARCHAR(30),
+    hire_date                 DATE,
+    employment_status         VARCHAR(30) NOT NULL DEFAULT 'Active',
+    employment_type           VARCHAR(30),
+    department_id             UUID REFERENCES departments(id) ON DELETE SET NULL,
+    position_id               UUID REFERENCES positions(id) ON DELETE SET NULL,
+    profile_photo             TEXT,
+    created_at                TIMESTAMPTZ DEFAULT now(),
+    updated_at                TIMESTAMPTZ DEFAULT now()
 );
 
 -- ─────────────────────────────────────────────

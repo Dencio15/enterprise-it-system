@@ -12,25 +12,36 @@ export function useEmployees() {
   });
 }
 
+export function useEmployee(id: string | undefined) {
+  const token = useAuthStore((s) => s.token);
+  return useQuery<Employee>({
+    queryKey: ['employees', id],
+    queryFn: () => request<Employee>(`/api/employees/${id}`, {}, token),
+    enabled: !!token && !!id,
+  });
+}
+
 export interface CreateEmployeeBody {
   firstName: string;
   lastName: string;
-  email: string;
-  role?: string | null;
-  status?: string | null;
-  position?: string | null;
-  department?: string | null;
-  salaryType?: string | null;
-  salaryRate?: number | null;
-  commissionRate?: number | null;
+  middleName?: string | null;
+  suffix?: string | null;
+  phone?: string | null;
+  dateOfBirth?: string | null;
+  gender?: string | null;
+  maritalStatus?: string | null;
+  address?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
   hireDate?: string | null;
-  terminationDate?: string | null;
-  notes?: string | null;
+  employmentStatus?: string | null;
+  employmentType?: string | null;
+  departmentId?: string | null;
+  positionId?: string | null;
+  profilePhoto?: string | null;
 }
 
-export interface UpdateEmployeeBody extends CreateEmployeeBody {
-  isActive: boolean;
-}
+export interface UpdateEmployeeBody extends CreateEmployeeBody {}
 
 export function useCreateEmployee() {
   const token = useAuthStore((s) => s.token);

@@ -24,6 +24,8 @@ public static class DependencyInjection
         services.AddScoped<IFormActionTokenRepository, FormActionTokenRepository>();
         services.AddScoped<IEmailService, MailKitEmailService>();
         services.AddScoped<IPdfService, QuestPdfService>();
+        services.AddScoped<IDepartmentRepository, DepartmentRepository>();
+        services.AddScoped<IPositionRepository, PositionRepository>();
         return services;
     }
 }

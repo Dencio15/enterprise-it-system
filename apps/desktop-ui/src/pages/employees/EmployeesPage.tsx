@@ -1,92 +1,117 @@
 import { useState, useMemo } from 'react';
-import { Users, Plus, Pencil, Trash2, RefreshCw, Search, ChevronUp, ChevronDown, ChevronRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Users, Plus, Pencil, Eye, RefreshCw, Search,
+  ChevronUp, ChevronDown, Check,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import type { Employee } from '@enterprise-it/shared';
 import {
-  useEmployees,
-  useCreateEmployee,
-  useUpdateEmployee,
-  useDeleteEmployee,
+  useEmployees, useCreateEmployee, useUpdateEmployee,
   type CreateEmployeeBody,
 } from '@/features/employees/useEmployees';
+import { useDepartments } from '@/features/employees/useDepartments';
+import { usePositions } from '@/features/employees/usePositions';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Field, FieldError, FieldGroup } from '@/components/ui/field';
+import { DatePicker } from '@/components/ui/date-picker';
+import { InputPhone } from '@/components/ui/input-phone';
+import type { Value as PhoneValue } from 'react-phone-number-input';
 import { cn } from '@/lib/utils';
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const GENDERS = ['Male', 'Female'];
+const MARITAL_STATUSES = ['Single', 'Married', 'Divorced', 'Widowed', 'Separated'];
+const EMPLOYMENT_TYPES = ['Full-Time', 'Part-Time', 'Contract', 'Intern', 'Freelance'];
+const EMPLOYMENT_STATUSES = ['Active', 'On Leave', 'Terminated', 'Resigned'];
+const SUFFIXES = ['Jr.', 'Sr.', 'II', 'III', 'IV', 'V', 'PhD', 'MD', 'Esq.'];
+
+const STEPS = ['Personal Info', 'Contact', 'Employment'] as const;
+type Step = 0 | 1 | 2;
+
+const today = new Date().toISOString().split('T')[0];
 
 // ─── Wizard state ─────────────────────────────────────────────────────────────
 
 interface WizardState {
-  // Step 1 — Personal Info
-  firstName: string;
-  lastName: string;
-  email: string;
-  role: string;
-  status: string;
-  // Step 2 — Position & Compensation
-  position: string;
-  department: string;
-  salaryType: string;
-  salaryRate: string;
-  commissionRate: string;
-  // Step 3 — Employment Details
-  hireDate: string;
-  terminationDate: string;
-  notes: string;
-  isActive: boolean;
+  firstName:             string;
+  middleName:            string;
+  lastName:              string;
+  suffix:                string;
+  dateOfBirth:           string;
+  gender:                string;
+  maritalStatus:         string;
+  phone:                 string;
+  address:               string;
+  emergencyContactName:  string;
+  emergencyContactPhone: string;
+  departmentId:          string;
+  positionId:            string;
+  employmentType:        string;
+  employmentStatus:      string;
+  hireDate:              string;
 }
 
+type FieldErrors = Partial<Record<keyof WizardState, string>>;
+
 const emptyWizard: WizardState = {
-  firstName: '', lastName: '', email: '', role: 'employee', status: 'active',
-  position: '', department: '', salaryType: '', salaryRate: '', commissionRate: '',
-  hireDate: '', terminationDate: '', notes: '', isActive: true,
+  firstName: '', middleName: '', lastName: '', suffix: '',
+  dateOfBirth: '', gender: '', maritalStatus: '',
+  phone: '', address: '',
+  emergencyContactName: '', emergencyContactPhone: '',
+  departmentId: '', positionId: '',
+  employmentType: '', employmentStatus: 'Active',
+  hireDate: today,
 };
 
 function employeeToWizard(e: Employee): WizardState {
   return {
-    firstName: e.firstName,
-    lastName: e.lastName,
-    email: e.email,
-    role: e.role || 'employee',
-    status: e.status || 'active',
-    position: e.position ?? '',
-    department: e.department ?? '',
-    salaryType: e.salaryType ?? '',
-    salaryRate: e.salaryRate?.toString() ?? '',
-    commissionRate: e.commissionRate?.toString() ?? '',
-    hireDate: e.hireDate ? e.hireDate.split('T')[0] : '',
-    terminationDate: e.terminationDate ? e.terminationDate.split('T')[0] : '',
-    notes: e.notes ?? '',
-    isActive: e.isActive,
+    firstName:             e.firstName,
+    middleName:            e.middleName ?? '',
+    lastName:              e.lastName,
+    suffix:                e.suffix ?? '',
+    dateOfBirth:           e.dateOfBirth?.split('T')[0] ?? '',
+    gender:                e.gender ?? '',
+    maritalStatus:         e.maritalStatus ?? '',
+    phone:                 e.phone ?? '',
+    address:               e.address ?? '',
+    emergencyContactName:  e.emergencyContactName ?? '',
+    emergencyContactPhone: e.emergencyContactPhone ?? '',
+    departmentId:          e.departmentId ?? '',
+    positionId:            e.positionId ?? '',
+    employmentType:        e.employmentType ?? '',
+    employmentStatus:      e.employmentStatus ?? 'Active',
+    hireDate:              e.hireDate?.split('T')[0] ?? today,
   };
 }
 
-const STEPS = ['Personal Info', 'Position & Compensation', 'Employment Details'] as const;
-type Step = 0 | 1 | 2;
-
-type SortCol = 'name' | 'department' | 'email' | 'status';
+type SortCol = 'name' | 'departmentName' | 'positionName' | 'employmentStatus';
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function EmployeesPage() {
+  const navigate = useNavigate();
   const { data: employees, isLoading, isError, refetch, isFetching } = useEmployees();
+  const { data: departments } = useDepartments();
+  const { data: positions } = usePositions();
   const create = useCreateEmployee();
   const update = useUpdateEmployee();
-  const remove = useDeleteEmployee();
 
-  const [wizardOpen, setWizardOpen]     = useState(false);
-  const [editing, setEditing]           = useState<Employee | null>(null);
-  const [wizardStep, setWizardStep]     = useState<Step>(0);
-  const [form, setForm]                 = useState<WizardState>(emptyWizard);
-  const [stepError, setStepError]       = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
-  const [search, setSearch]             = useState('');
-  const [sortCol, setSortCol]           = useState<SortCol>('name');
-  const [sortAsc, setSortAsc]           = useState(true);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [editing, setEditing]       = useState<Employee | null>(null);
+  const [wizardStep, setWizardStep] = useState<Step>(0);
+  const [form, setForm]             = useState<WizardState>(emptyWizard);
+  const [errors, setErrors]         = useState<FieldErrors>({});
+  const [search, setSearch]         = useState('');
+  const [sortCol, setSortCol]       = useState<SortCol>('name');
+  const [sortAsc, setSortAsc]       = useState(true);
 
   function toggleSort(col: SortCol) {
     if (sortCol === col) setSortAsc((v) => !v);
@@ -98,103 +123,90 @@ export function EmployeesPage() {
     const base = (employees ?? []).filter((e) =>
       !q ||
       e.name.toLowerCase().includes(q) ||
-      (e.department ?? '').toLowerCase().includes(q) ||
-      (e.email ?? '').toLowerCase().includes(q) ||
-      (e.status ?? '').toLowerCase().includes(q),
+      (e.departmentName ?? '').toLowerCase().includes(q) ||
+      (e.positionName ?? '').toLowerCase().includes(q) ||
+      (e.employmentStatus ?? '').toLowerCase().includes(q),
     );
     return [...base].sort((a, b) => {
-      const av = (sortCol === 'name' ? a.name : (a[sortCol as keyof Employee] ?? '')).toString().toLowerCase();
-      const bv = (sortCol === 'name' ? b.name : (b[sortCol as keyof Employee] ?? '')).toString().toLowerCase();
+      const av = (a[sortCol] ?? '').toString().toLowerCase();
+      const bv = (b[sortCol] ?? '').toString().toLowerCase();
       return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
     });
   }, [employees, search, sortCol, sortAsc]);
 
   function openCreate() {
-    setEditing(null);
-    setForm(emptyWizard);
-    setStepError('');
-    setWizardStep(0);
-    setWizardOpen(true);
+    setEditing(null); setForm(emptyWizard); setErrors({}); setWizardStep(0); setWizardOpen(true);
   }
-
   function openEdit(e: Employee) {
-    setEditing(e);
-    setForm(employeeToWizard(e));
-    setStepError('');
-    setWizardStep(0);
-    setWizardOpen(true);
+    setEditing(e); setForm(employeeToWizard(e)); setErrors({}); setWizardStep(0); setWizardOpen(true);
   }
-
-  function closeWizard() {
-    setWizardOpen(false);
-    setEditing(null);
-  }
+  function closeWizard() { setWizardOpen(false); setEditing(null); }
 
   function set(patch: Partial<WizardState>) {
     setForm((f) => ({ ...f, ...patch }));
-    setStepError('');
+    const cleared: FieldErrors = {};
+    (Object.keys(patch) as Array<keyof WizardState>).forEach((k) => { cleared[k] = undefined; });
+    setErrors((prev) => ({ ...prev, ...cleared }));
   }
 
-  function validateStep(step: Step): string {
+  function validateStep(step: Step): FieldErrors {
+    const e: FieldErrors = {};
     if (step === 0) {
-      if (!form.firstName.trim()) return 'First name is required.';
-      if (!form.lastName.trim()) return 'Last name is required.';
-      if (!form.email.trim()) return 'Email is required.';
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return 'Enter a valid email address.';
+      if (!form.firstName.trim()) e.firstName    = 'First name is required.';
+      if (!form.lastName.trim())  e.lastName     = 'Last name is required.';
+      if (!form.dateOfBirth)      e.dateOfBirth  = 'Date of birth is required.';
+      if (!form.gender)           e.gender       = 'Gender is required.';
+      if (!form.maritalStatus)    e.maritalStatus = 'Marital status is required.';
     }
-    return '';
+    if (step === 2) {
+      if (!form.departmentId) e.departmentId = 'Department is required.';
+      if (!form.positionId)   e.positionId   = 'Position is required.';
+      if (!form.hireDate)     e.hireDate     = 'Hire date is required.';
+    }
+    return e;
   }
 
   function handleNext() {
-    const err = validateStep(wizardStep);
-    if (err) { setStepError(err); return; }
-    setStepError('');
+    const e = validateStep(wizardStep);
+    if (Object.keys(e).length > 0) { setErrors(e); return; }
+    setErrors({});
     setWizardStep((s) => (s + 1) as Step);
   }
 
   async function handleFinish() {
-    const err = validateStep(wizardStep);
-    if (err) { setStepError(err); return; }
+    const e = validateStep(wizardStep);
+    if (Object.keys(e).length > 0) { setErrors(e); return; }
 
     const payload: CreateEmployeeBody = {
-      firstName: form.firstName.trim(),
-      lastName: form.lastName.trim(),
-      email: form.email.trim(),
-      role: form.role || null,
-      status: form.status || null,
-      position: form.position.trim() || null,
-      department: form.department.trim() || null,
-      salaryType: form.salaryType || null,
-      salaryRate: form.salaryRate ? parseFloat(form.salaryRate) : null,
-      commissionRate: form.commissionRate ? parseFloat(form.commissionRate) : null,
-      hireDate: form.hireDate || null,
-      terminationDate: form.terminationDate || null,
-      notes: form.notes.trim() || null,
+      firstName:             form.firstName.trim(),
+      lastName:              form.lastName.trim(),
+      middleName:            form.middleName.trim() || null,
+      suffix:                form.suffix || null,
+      phone:                 form.phone.trim() || null,
+      dateOfBirth:           form.dateOfBirth || null,
+      gender:                form.gender || null,
+      maritalStatus:         form.maritalStatus || null,
+      address:               form.address.trim() || null,
+      emergencyContactName:  form.emergencyContactName.trim() || null,
+      emergencyContactPhone: form.emergencyContactPhone.trim() || null,
+      hireDate:              form.hireDate || null,
+      employmentStatus:      form.employmentStatus || 'Active',
+      employmentType:        form.employmentType || null,
+      departmentId:          form.departmentId || null,
+      positionId:            form.positionId || null,
     };
 
     try {
       if (editing) {
-        await update.mutateAsync({ id: editing.id, ...payload, isActive: form.isActive });
-        toast.success(`Employee "${form.firstName} ${form.lastName}" updated`);
+        await update.mutateAsync({ id: editing.id, ...payload });
+        toast.success(`${form.firstName} ${form.lastName} updated`);
       } else {
         await create.mutateAsync(payload);
-        toast.success(`Employee "${form.firstName} ${form.lastName}" added`);
+        toast.success(`${form.firstName} ${form.lastName} added`);
       }
       closeWizard();
     } catch {
-      setStepError('Save failed. Please try again.');
-    }
-  }
-
-  async function handleDelete() {
-    if (!deleteTarget) return;
-    try {
-      await remove.mutateAsync(deleteTarget.id);
-      toast.success(`Employee "${deleteTarget.name}" removed`);
-    } catch {
-      toast.error('Failed to delete employee.');
-    } finally {
-      setDeleteTarget(null);
+      setErrors({ firstName: 'Save failed. Please try again.' });
     }
   }
 
@@ -212,9 +224,7 @@ export function EmployeesPage() {
           <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
             <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} /> Refresh
           </Button>
-          <Button size="sm" className="bg-blue-600 hover:bg-blue-500 text-white" onClick={openCreate}>
-            <Plus size={13} /> Add Employee
-          </Button>
+          <Button size="sm" onClick={openCreate}><Plus size={13} /> Add Employee</Button>
         </div>
       </div>
 
@@ -222,36 +232,26 @@ export function EmployeesPage() {
       {(employees?.length ?? 0) > 0 && (
         <div className="relative mb-4 max-w-xs">
           <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search employees…"
-            className="pl-8 text-xs"
-          />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search employees…" className="pl-8 text-xs" />
         </div>
       )}
 
-      {/* Loading */}
       {isLoading && (
         <div className="flex items-center justify-center py-20 text-muted-foreground">
           <RefreshCw size={18} className="animate-spin mr-2" /> Loading…
         </div>
       )}
-
-      {/* Error */}
       {isError && (
         <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
-          <Users size={32} className="text-muted" />
+          <Users size={32} className="opacity-30" />
           <p className="text-sm">Failed to load employees.</p>
         </div>
       )}
-
-      {/* Empty state */}
       {!isLoading && !isError && (employees?.length ?? 0) === 0 && (
         <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
-          <Users size={32} className="text-muted-foreground/30" />
+          <Users size={32} className="opacity-20" />
           <p className="text-sm">No employees yet.</p>
-          <button onClick={openCreate} className="text-xs text-blue-400 hover:text-blue-300 underline">Add the first one</button>
+          <Button variant="link" size="sm" onClick={openCreate} className="text-xs h-auto p-0">Add the first one</Button>
         </div>
       )}
 
@@ -261,10 +261,10 @@ export function EmployeesPage() {
           <Table>
             <TableHeader>
               <TableRow className="border-b border text-left text-xs text-muted-foreground uppercase tracking-wider">
-                <SortTh label="Name"       col="name"       active={sortCol} asc={sortAsc} onSort={toggleSort} />
-                <SortTh label="Department" col="department" active={sortCol} asc={sortAsc} onSort={toggleSort} />
-                <SortTh label="Email"      col="email"      active={sortCol} asc={sortAsc} onSort={toggleSort} />
-                <SortTh label="Status"     col="status"     active={sortCol} asc={sortAsc} onSort={toggleSort} />
+                <SortTh label="Name"        col="name"             active={sortCol} asc={sortAsc} onSort={toggleSort} />
+                <SortTh label="Department"  col="departmentName"   active={sortCol} asc={sortAsc} onSort={toggleSort} />
+                <SortTh label="Position"    col="positionName"     active={sortCol} asc={sortAsc} onSort={toggleSort} />
+                <SortTh label="Status"      col="employmentStatus" active={sortCol} asc={sortAsc} onSort={toggleSort} />
                 <TableHead className="px-4 py-3 text-right text-xs uppercase tracking-wider">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -279,30 +279,18 @@ export function EmployeesPage() {
                 <TableRow key={e.id} className="border-b border last:border-0 hover:bg-muted transition-colors">
                   <TableCell className="px-4 py-3">
                     <div className="text-foreground font-medium">{e.name}</div>
-                    {e.position && <div className="text-xs text-muted-foreground">{e.position}</div>}
+                    {e.phone && <div className="text-xs text-muted-foreground">{e.phone}</div>}
                   </TableCell>
-                  <TableCell className="px-4 py-3 text-muted-foreground">{e.department ?? '—'}</TableCell>
-                  <TableCell className="px-4 py-3 text-muted-foreground">{e.email}</TableCell>
-                  <TableCell className="px-4 py-3">
-                    <StatusBadge status={e.status} isActive={e.isActive} />
-                  </TableCell>
+                  <TableCell className="px-4 py-3 text-muted-foreground">{e.departmentName ?? '—'}</TableCell>
+                  <TableCell className="px-4 py-3 text-muted-foreground">{e.positionName ?? '—'}</TableCell>
+                  <TableCell className="px-4 py-3"><StatusBadge status={e.employmentStatus} /></TableCell>
                   <TableCell className="px-4 py-3 text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 text-muted-foreground hover:text-blue-400 hover:bg-blue-900/20"
-                        onClick={() => openEdit(e)}
-                      >
-                        <Pencil size={13} />
+                      <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" onClick={() => navigate(`/employees/${e.id}`)}>
+                        <Eye size={13} />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 text-muted-foreground hover:text-red-400 hover:bg-red-900/20"
-                        onClick={() => setDeleteTarget(e)}
-                      >
-                        <Trash2 size={13} />
+                      <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={() => openEdit(e)}>
+                        <Pencil size={13} />
                       </Button>
                     </div>
                   </TableCell>
@@ -315,199 +303,239 @@ export function EmployeesPage() {
 
       {/* Wizard modal */}
       <Dialog open={wizardOpen} onOpenChange={(open) => { if (!open) closeWizard(); }}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{editing ? 'Edit Employee' : 'Add Employee'}</DialogTitle>
+        <DialogContent
+          className="max-w-lg gap-0 p-0 overflow-hidden"
+          onInteractOutside={(e) => e.preventDefault()}
+        >
+          <DialogHeader className="px-6 pt-5 pb-4 border-b border-border">
+            <div>
+              <p className="text-xs text-muted-foreground mb-0.5">Step {wizardStep + 1} of {STEPS.length}</p>
+              <DialogTitle className="text-base font-semibold">
+                {editing ? 'Edit Employee' : 'Add Employee'}
+              </DialogTitle>
+            </div>
           </DialogHeader>
 
-          {/* Step indicator */}
-          <div className="flex items-center gap-0 border-b border pb-3">
+          {/* Step track */}
+          <div className="flex items-start px-6 py-4 border-b border-border bg-muted/30">
             {STEPS.map((label, i) => (
-              <div key={i} className="flex items-center">
-                <div className={`flex items-center gap-1.5 text-xs ${i === wizardStep ? 'text-blue-400 font-medium' : i < wizardStep ? 'text-emerald-400' : 'text-muted-foreground'}`}>
-                  <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold border ${i === wizardStep ? 'border-blue-500 bg-blue-500/20 text-blue-400' : i < wizardStep ? 'border-emerald-500 bg-emerald-500/20 text-emerald-400' : 'border text-muted-foreground'}`}>
-                    {i < wizardStep ? '✓' : i + 1}
+              <div key={i} className="flex items-center flex-1 last:flex-none">
+                <div className="flex flex-col items-center gap-1.5">
+                  <div className={cn(
+                    'w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold ring-2 transition-all',
+                    i === wizardStep ? 'bg-primary text-primary-foreground ring-primary/30'
+                      : i < wizardStep ? 'bg-emerald-500 text-white ring-emerald-500/30'
+                        : 'bg-muted text-muted-foreground ring-border',
+                  )}>
+                    {i < wizardStep ? <Check size={13} /> : i + 1}
                   </div>
-                  <span className="hidden sm:block">{label}</span>
+                  <span className={cn(
+                    'text-[11px] font-medium whitespace-nowrap',
+                    i === wizardStep ? 'text-foreground'
+                      : i < wizardStep ? 'text-emerald-500'
+                        : 'text-muted-foreground',
+                  )}>
+                    {label}
+                  </span>
                 </div>
-                {i < STEPS.length - 1 && <ChevronRight size={12} className="text-muted-foreground/40 mx-2" />}
+                {i < STEPS.length - 1 && (
+                  <div className={cn('flex-1 h-px mx-3 mb-4 transition-colors', i < wizardStep ? 'bg-emerald-500' : 'bg-border')} />
+                )}
               </div>
             ))}
           </div>
 
           {/* Step content */}
-          <div className="space-y-3 max-h-[55vh] overflow-y-auto py-2">
+          <div className="px-6 py-5 space-y-4 max-h-[52vh] overflow-y-auto">
+
+            {/* ── Step 1: Personal Info ── */}
             {wizardStep === 0 && (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label className="text-xs mb-1">First Name *</Label>
-                    <Input autoFocus value={form.firstName} onChange={(e) => set({ firstName: e.target.value })} placeholder="First" className="text-xs" />
-                  </div>
-                  <div>
-                    <Label className="text-xs mb-1">Last Name *</Label>
-                    <Input value={form.lastName} onChange={(e) => set({ lastName: e.target.value })} placeholder="Last" className="text-xs" />
-                  </div>
+              <FieldGroup>
+                <div className="grid grid-cols-2 gap-4">
+                  <Field data-invalid={errors.firstName ? true : undefined}>
+                    <label className="text-xs font-medium text-foreground">First Name <span className="text-destructive">*</span></label>
+                    <Input autoFocus aria-invalid={!!errors.firstName} value={form.firstName} onChange={(e) => set({ firstName: e.target.value })} placeholder="First" />
+                    <FieldError>{errors.firstName}</FieldError>
+                  </Field>
+                  <Field>
+                    <label className="text-xs font-medium text-foreground">Middle Name<span className="text-muted-foreground pl-1"> (Optional)</span></label>
+                    <Input value={form.middleName} onChange={(e) => set({ middleName: e.target.value })} placeholder="Middle" />
+                  </Field>
                 </div>
-                <div>
-                  <Label className="text-xs mb-1">Email *</Label>
-                  <Input type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} placeholder="user@company.com" className="text-xs" />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label className="text-xs mb-1">Role</Label>
-                    <select
-                      value={form.role}
-                      onChange={(e) => set({ role: e.target.value })}
-                      className="w-full h-8 rounded-md border border-input bg-transparent px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <option value="employee">Employee</option>
-                      <option value="manager">Manager</option>
-                      <option value="admin">Admin</option>
-                      <option value="contractor">Contractor</option>
-                    </select>
-                  </div>
-                  <div>
-                    <Label className="text-xs mb-1">Status</Label>
-                    <select
-                      value={form.status}
-                      onChange={(e) => set({ status: e.target.value })}
-                      className="w-full h-8 rounded-md border border-input bg-transparent px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <option value="active">Active</option>
-                      <option value="inactive">Inactive</option>
-                      <option value="suspended">Suspended</option>
-                    </select>
-                  </div>
-                </div>
-              </>
-            )}
 
-            {wizardStep === 1 && (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label className="text-xs mb-1">Position</Label>
-                    <Input value={form.position} onChange={(e) => set({ position: e.target.value })} placeholder="e.g. Senior Engineer" className="text-xs" />
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="col-span-2">
+                    <Field data-invalid={errors.lastName ? true : undefined}>
+                      <label className="text-xs font-medium text-foreground">Last Name <span className="text-destructive">*</span></label>
+                      <Input aria-invalid={!!errors.lastName} value={form.lastName} onChange={(e) => set({ lastName: e.target.value })} placeholder="Last" />
+                      <FieldError>{errors.lastName}</FieldError>
+                    </Field>
                   </div>
-                  <div>
-                    <Label className="text-xs mb-1">Department</Label>
-                    <Input value={form.department} onChange={(e) => set({ department: e.target.value })} placeholder="e.g. IT" className="text-xs" />
-                  </div>
+                  <Field>
+                    <label className="text-xs font-medium text-foreground">Suffix</label>
+                    <Select value={form.suffix} onValueChange={(v) => set({ suffix: v })}>
+                      <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
+                      <SelectContent>
+                        {SUFFIXES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </Field>
                 </div>
-                <div>
-                  <Label className="text-xs mb-1">Salary Type</Label>
-                  <select
-                    value={form.salaryType}
-                    onChange={(e) => set({ salaryType: e.target.value })}
-                    className="w-full h-8 rounded-md border border-input bg-transparent px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <option value="">— None —</option>
-                    <option value="hourly">Hourly</option>
-                    <option value="daily">Daily</option>
-                    <option value="weekly">Weekly</option>
-                    <option value="semi_monthly">Semi-Monthly</option>
-                    <option value="monthly">Monthly</option>
-                    <option value="annual">Annual</option>
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label className="text-xs mb-1">Salary Rate</Label>
-                    <Input type="number" min="0" step="0.01" value={form.salaryRate} onChange={(e) => set({ salaryRate: e.target.value })} placeholder="0.00" className="text-xs" />
-                  </div>
-                  <div>
-                    <Label className="text-xs mb-1">Commission Rate (%)</Label>
-                    <Input type="number" min="0" max="100" step="0.01" value={form.commissionRate} onChange={(e) => set({ commissionRate: e.target.value })} placeholder="0.00" className="text-xs" />
-                  </div>
-                </div>
-              </>
-            )}
 
-            {wizardStep === 2 && (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label className="text-xs mb-1">Hire Date</Label>
-                    <Input type="date" value={form.hireDate} onChange={(e) => set({ hireDate: e.target.value })} className="text-xs" />
-                  </div>
-                  <div>
-                    <Label className="text-xs mb-1">Termination Date</Label>
-                    <Input type="date" value={form.terminationDate} onChange={(e) => set({ terminationDate: e.target.value })} className="text-xs" />
-                  </div>
-                </div>
-                <div>
-                  <Label className="text-xs mb-1">Notes</Label>
-                  <Textarea
-                    rows={3}
-                    value={form.notes}
-                    onChange={(e) => set({ notes: e.target.value })}
-                    className="text-xs resize-none"
-                    placeholder="Additional notes…"
-                  />
-                </div>
-                {editing && (
-                  <div className="flex items-center gap-2 pt-1">
-                    <input
-                      id="isActive"
-                      type="checkbox"
-                      checked={form.isActive}
-                      onChange={(e) => set({ isActive: e.target.checked })}
-                      className="accent-blue-500"
+                <div className="grid grid-cols-2 gap-4">
+                  <Field data-invalid={errors.dateOfBirth ? true : undefined}>
+                    <label className="text-xs font-medium text-foreground">Date of Birth <span className="text-destructive">*</span></label>
+                    <DatePicker
+                      value={form.dateOfBirth || undefined}
+                      onValueChange={(v) => set({ dateOfBirth: v ?? '' })}
+                      placeholder="Pick a date"
+                      aria-invalid={!!errors.dateOfBirth}
+                      captionLayout="dropdown"
+                      startMonth={new Date(1940, 0, 1)}
+                      endMonth={new Date(new Date().getFullYear() - 15, 11, 31)}
                     />
-                    <Label htmlFor="isActive" className="text-xs cursor-pointer">Active employee</Label>
+                    <FieldError>{errors.dateOfBirth}</FieldError>
+                  </Field>
+                  <Field data-invalid={errors.gender ? true : undefined}>
+                    <label className="text-xs font-medium text-foreground">Gender <span className="text-destructive">*</span></label>
+                    <Select value={form.gender} onValueChange={(v) => set({ gender: v })}>
+                      <SelectTrigger aria-invalid={!!errors.gender}><SelectValue placeholder="Select…" /></SelectTrigger>
+                      <SelectContent>
+                        {GENDERS.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <FieldError>{errors.gender}</FieldError>
+                  </Field>
+                </div>
+
+                <Field data-invalid={errors.maritalStatus ? true : undefined}>
+                  <label className="text-xs font-medium text-foreground">Marital Status <span className="text-destructive">*</span></label>
+                  <Select value={form.maritalStatus} onValueChange={(v) => set({ maritalStatus: v })}>
+                    <SelectTrigger aria-invalid={!!errors.maritalStatus}><SelectValue placeholder="Select…" /></SelectTrigger>
+                    <SelectContent>
+                      {MARITAL_STATUSES.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <FieldError>{errors.maritalStatus}</FieldError>
+                </Field>
+              </FieldGroup>
+            )}
+
+            {/* ── Step 2: Contact ── */}
+            {wizardStep === 1 && (
+              <FieldGroup>
+                <Field>
+                  <label className="text-xs font-medium text-foreground">Phone</label>
+                  <InputPhone
+                    value={form.phone as PhoneValue}
+                    onChange={(v) => set({ phone: v ?? '' })}
+                    placeholder="Phone number"
+                  />
+                </Field>
+                <Field>
+                  <label className="text-xs font-medium text-foreground">Address</label>
+                  <Textarea rows={3} className="resize-none" value={form.address} onChange={(e) => set({ address: e.target.value })} placeholder="Street, City, State, ZIP" />
+                </Field>
+                <div className="pt-2 border-t border-border">
+                  <p className="text-xs font-semibold text-foreground mb-3">Emergency Contact</p>
+                  <div className="grid grid-cols-2 gap-4">
+                    <Field>
+                      <label className="text-xs font-medium text-foreground">Name</label>
+                      <Input value={form.emergencyContactName} onChange={(e) => set({ emergencyContactName: e.target.value })} placeholder="Full name" />
+                    </Field>
+                    <Field>
+                      <label className="text-xs font-medium text-foreground">Phone</label>
+                      <InputPhone
+                        value={form.emergencyContactPhone as PhoneValue}
+                        onChange={(v) => set({ emergencyContactPhone: v ?? '' })}
+                        placeholder="Phone number"
+                      />
+                    </Field>
                   </div>
-                )}
-              </>
+                </div>
+              </FieldGroup>
+            )}
+
+            {/* ── Step 3: Employment ── */}
+            {wizardStep === 2 && (
+              <FieldGroup>
+                <div className="grid grid-cols-2 gap-4">
+                  <Field data-invalid={errors.departmentId ? true : undefined}>
+                    <label className="text-xs font-medium text-foreground">Department <span className="text-destructive">*</span></label>
+                    <Select value={form.departmentId} onValueChange={(v) => set({ departmentId: v })}>
+                      <SelectTrigger aria-invalid={!!errors.departmentId}><SelectValue placeholder="Select…" /></SelectTrigger>
+                      <SelectContent>
+                        {(departments ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <FieldError>{errors.departmentId}</FieldError>
+                  </Field>
+                  <Field data-invalid={errors.positionId ? true : undefined}>
+                    <label className="text-xs font-medium text-foreground">Position <span className="text-destructive">*</span></label>
+                    <Select value={form.positionId} onValueChange={(v) => set({ positionId: v })}>
+                      <SelectTrigger aria-invalid={!!errors.positionId}><SelectValue placeholder="Select…" /></SelectTrigger>
+                      <SelectContent>
+                        {(positions ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <FieldError>{errors.positionId}</FieldError>
+                  </Field>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <Field>
+                    <label className="text-xs font-medium text-foreground">Employment Type</label>
+                    <Select value={form.employmentType} onValueChange={(v) => set({ employmentType: v })}>
+                      <SelectTrigger><SelectValue placeholder="Select…" /></SelectTrigger>
+                      <SelectContent>
+                        {EMPLOYMENT_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <Field>
+                    <label className="text-xs font-medium text-foreground">Employment Status</label>
+                    <Select value={form.employmentStatus} onValueChange={(v) => set({ employmentStatus: v })}>
+                      <SelectTrigger><SelectValue placeholder="Active" /></SelectTrigger>
+                      <SelectContent>
+                        {EMPLOYMENT_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                </div>
+
+                <Field data-invalid={errors.hireDate ? true : undefined}>
+                  <label className="text-xs font-medium text-foreground">Hire Date <span className="text-destructive">*</span></label>
+                  <DatePicker
+                    value={form.hireDate || undefined}
+                    onValueChange={(v) => set({ hireDate: v ?? '' })}
+                    aria-invalid={!!errors.hireDate}
+                    placeholder="Pick hire date"
+                    captionLayout="dropdown"
+                    startMonth={new Date(2000, 0, 1)}
+                    endMonth={new Date(new Date().getFullYear() + 1, 11, 31)}
+                  />
+                  <FieldError>{errors.hireDate}</FieldError>
+                </Field>
+              </FieldGroup>
             )}
           </div>
 
-          {/* Step error */}
-          {stepError && <p className="text-xs text-red-400">{stepError}</p>}
-
           {/* Footer */}
-          <DialogFooter className="flex flex-row justify-between sm:justify-between">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => { setStepError(''); setWizardStep((s) => (s - 1) as Step); }}
-              disabled={wizardStep === 0}
-            >
+          <div className="flex items-center justify-between px-6 py-4 border-t border-border bg-muted/20">
+            <Button variant="outline" size="sm" onClick={() => { setErrors({}); setWizardStep((s) => (s - 1) as Step); }} disabled={wizardStep === 0}>
               ← Back
             </Button>
-            <div className="flex gap-2">
-              <Button variant="ghost" size="sm" onClick={closeWizard}>Cancel</Button>
-              {wizardStep < 2 ? (
-                <Button size="sm" onClick={handleNext} className="bg-blue-600 hover:bg-blue-500 text-white">
-                  Next →
-                </Button>
-              ) : (
-                <Button size="sm" onClick={handleFinish} disabled={busy} className="bg-blue-600 hover:bg-blue-500 text-white">
-                  {busy ? 'Saving…' : editing ? 'Update' : 'Add Employee'}
-                </Button>
-              )}
-            </div>
-          </DialogFooter>
+            {wizardStep < STEPS.length - 1 ? (
+              <Button size="sm" onClick={handleNext}>Next →</Button>
+            ) : (
+              <Button size="sm" onClick={handleFinish} disabled={busy}>
+                {busy ? 'Saving…' : editing ? 'Update Employee' : 'Add Employee'}
+              </Button>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
 
-      {/* Delete confirmation */}
-      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Delete Employee</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-foreground py-2">
-            Remove <span className="font-semibold">{deleteTarget?.firstName} {deleteTarget?.lastName}</span>? This cannot be undone.
-          </p>
-          <DialogFooter>
-            <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(null)}>Cancel</Button>
-            <Button size="sm" onClick={handleDelete} disabled={remove.isPending} className="bg-red-600 hover:bg-red-500 text-white">
-              {remove.isPending ? 'Deleting…' : 'Delete'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
@@ -517,10 +545,7 @@ export function EmployeesPage() {
 function SortTh({ label, col, active, asc, onSort }: { label: string; col: SortCol; active: SortCol; asc: boolean; onSort: (c: SortCol) => void }) {
   const isActive = col === active;
   return (
-    <TableHead
-      className="px-4 py-3 text-xs uppercase tracking-wider cursor-pointer select-none hover:text-foreground transition-colors"
-      onClick={() => onSort(col)}
-    >
+    <TableHead className="px-4 py-3 text-xs uppercase tracking-wider cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => onSort(col)}>
       <span className="flex items-center gap-1">
         {label}
         <span className="text-muted-foreground/40">
@@ -531,21 +556,15 @@ function SortTh({ label, col, active, asc, onSort }: { label: string; col: SortC
   );
 }
 
-function StatusBadge({ status, isActive }: { status: string; isActive: boolean }) {
-  if (!isActive) {
-    return (
-      <Badge className="bg-red-900/30 text-red-400 border border-red-700/30 rounded-full h-auto capitalize">
-        Inactive
-      </Badge>
-    );
-  }
+function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
-    active:    'bg-emerald-900/30 text-emerald-400 border-emerald-700/30',
-    inactive:  'bg-red-900/30 text-red-400 border-red-700/30',
-    suspended: 'bg-amber-900/30 text-amber-400 border-amber-700/30',
+    active:     'border-emerald-700/30 bg-emerald-900/30 text-emerald-400',
+    'on leave': 'border-amber-700/30 bg-amber-900/30 text-amber-400',
+    terminated: 'border-red-700/30 bg-red-900/30 text-red-400',
+    resigned:   'border-slate-700/30 bg-slate-900/30 text-slate-400',
   };
   return (
-    <Badge className={cn('rounded-full border capitalize h-auto', colors[status?.toLowerCase()] ?? 'bg-muted text-muted-foreground border-border')}>
+    <Badge variant="outline" className={cn('rounded-full text-xs capitalize', colors[status?.toLowerCase()] ?? 'border-border bg-muted text-muted-foreground')}>
       {status}
     </Badge>
   );

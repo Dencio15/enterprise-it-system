@@ -36,6 +36,7 @@ export function UserSettingsPage() {
   }
 
   return (
+    // <div className="w-full">
     <div className="max-w-lg">
       <div className="flex items-center gap-3 mb-6">
         <Settings size={20} className="text-muted-foreground" />
@@ -49,7 +50,7 @@ export function UserSettingsPage() {
         <div className="text-muted-foreground text-sm">Loading…</div>
       ) : (
         <Card>
-          <CardContent className="pt-5 space-y-4">
+          <CardContent className="pt-5 space-y-4 px-4">
             <div>
               <h2 className="text-sm font-medium text-foreground mb-3">Gmail Notification Credentials</h2>
               <p className="text-xs text-muted-foreground mb-4">

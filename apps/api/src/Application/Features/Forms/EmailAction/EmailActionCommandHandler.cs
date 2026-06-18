@@ -58,36 +58,11 @@ public class EmailActionCommandHandler(
         }
     }
 
-    private async Task TrySendApprovalEmailToEmployee(
+    private static Task TrySendApprovalEmailToEmployee(
         Domain.Entities.Form form, string? approvedByName, Guid? submitterUserId, CancellationToken ct)
     {
-        if (form.Employee is null || string.IsNullOrEmpty(form.Employee.Email)) return;
-        if (!submitterUserId.HasValue) return;
-
-        var settings = await settingsRepo.GetByUserIdAsync(submitterUserId.Value, ct);
-        if (settings?.GmailSender is null || settings.GmailAppPass is null) return;
-
-        var sigLine = approvedByName is not null
-            ? $"<p style='font-family:Georgia,serif;font-style:italic;font-size:16px;margin-top:24px;'>{approvedByName}</p>"
-            : "";
-
-        var html = $"""
-            <!DOCTYPE html><html><body style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;">
-            <h2 style="color:#16a34a;">Form Approved</h2>
-            <p>Your form request has been <strong>approved</strong>.</p>
-            <p><strong>Form:</strong> {form.Title}<br><strong>Type:</strong> {form.Type.Replace("_", " ")}</p>
-            {sigLine}
-            <p style="color:#64748b;font-size:12px;margin-top:24px;">Enterprise IT System</p>
-            </body></html>
-            """;
-
-        await emailService.SendAsync(
-            fromEmail: settings.GmailSender,
-            appPassword: settings.GmailAppPass,
-            toEmail: form.Employee.Email,
-            subject: $"[Approved] {form.Title}",
-            htmlBody: html,
-            ct: ct);
+        // Employee email notification skipped — Employee no longer stores an email address.
+        return Task.CompletedTask;
     }
 
     private static string ExtractLastName(string fullName)

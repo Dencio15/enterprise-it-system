@@ -26,6 +26,15 @@ export function useForms() {
   });
 }
 
+export function useEmployeeForms(employeeId: string | undefined) {
+  const token = useAuthStore((s) => s.token);
+  return useQuery<FormDto[]>({
+    queryKey: ['forms', 'employee', employeeId],
+    queryFn: () => request<FormDto[]>(`/api/employees/${employeeId}/forms`, {}, token),
+    enabled: !!token && !!employeeId,
+  });
+}
+
 export function useCreateForm() {
   const token = useAuthStore((s) => s.token);
   const qc = useQueryClient();

@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # Enterprise IT System — Claude Code Guide
 
 > Full architecture details: [docs/architecture.md](docs/architecture.md)
@@ -30,7 +34,7 @@ enterprise-it-system/
 
 - Node.js 20+ and pnpm 9+
 - Rust stable toolchain — `rustup update stable`
-- .NET 9 SDK
+- .NET 10 SDK
 - PostgreSQL 16+ (or Docker)
 
 ---
@@ -174,15 +178,18 @@ Backend returns `409 Conflict` if it doesn't match — client must re-fetch and 
 
 ### TypeScript (frontend + shared package)
 - All shared types and contracts come from `packages/shared/` — never re-declare them in `desktop-ui`
-- Server state → TanStack Query. Client/UI state → Zustand. Never mix them.
+- Server state → TanStack Query. Client/UI state → Zustand. Never mix them. Auth token lives in `store/authStore.ts`; theme in `store/themeStore.ts`.
 - `pages/` = route-level shell components (data wiring + layout). `features/` = hooks, business components, non-route logic.
 - All API calls go through `lib/api-client/` — no raw `fetch()` elsewhere
+- `components/ui/` contains shadcn/ui primitives — do not hand-edit these files; regenerate via shadcn CLI if needed
 
 ### C# (backend)
 - Use `FluentResults` `Result<T>` for Application layer returns — no exceptions for control flow
 - EF Core entity configurations go in `Infrastructure/Persistence/Configurations/` — not in `AppDbContext.OnModelCreating`
 - One command DTO and one query DTO per feature — they don't share shapes
 - `AuditLog` writes happen inside Application handlers, not in controllers or infrastructure
+- Email is sent via `MailKitEmailService`; PDFs are generated via `QuestPdfService` (QuestPDF lib) — both registered in `Infrastructure/DependencyInjection.cs`
+- Domain entities: Machine, MachineMetric, MachineMetric1m, AppTask, CanvasLayout, Inventory, Employee, Form, FormActionToken, User, UserSettings, AuditLog
 
 ### Rust (agent)
 - `unwrap()` is banned outside of tests — use `?` or explicit error handling
