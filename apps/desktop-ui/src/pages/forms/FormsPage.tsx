@@ -1,8 +1,9 @@
 import { useState, useMemo, useEffect } from 'react';
 import {
   FileCheck, Plus, Pencil, Trash2, RefreshCw, Send,
-  CheckCircle2, XCircle, ChevronDown, ChevronUp, FileText,
+  CheckCircle2, XCircle, ChevronDown, ChevronUp, FileText, Search,
 } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
 import type { FormDto, FormStatus } from '@enterprise-it/shared';
 import {
@@ -17,10 +18,15 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
+import {
+  Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter,
+} from '@/components/ui/sheet';
+import { PageHeader, EmptyState } from '@/components/shared';
 import { cn } from '@/lib/utils';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -72,6 +78,10 @@ export function FormsPage() {
   const [statusFilter, setStatusFilter] = useState<FormStatus | 'All'>('All');
   const [sortCol, setSortCol] = useState<SortCol>('createdAt');
   const [sortAsc, setSortAsc] = useState(false);
+  const [search, setSearch] = useState('');
+
+  // Detail sheet
+  const [detailForm, setDetailForm] = useState<FormDto | null>(null);
 
   // Action modal
   const [actionModal, setActionModal] = useState<{ type: 'approve' | 'reject' | 'delete'; form: FormDto } | null>(null);
@@ -85,14 +95,29 @@ export function FormsPage() {
     return () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); };
   }, [pdfUrl]);
 
+  // Default to PendingApproval tab when pending items exist
+  useEffect(() => {
+    if (forms && statusFilter === 'All') {
+      const hasPending = forms.some(f => f.status === 'PendingApproval');
+      if (hasPending) setStatusFilter('PendingApproval');
+    }
+    // Only run once when forms first load
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forms?.length]);
+
   const filtered = useMemo(() => {
-    const base = (forms ?? []).filter((f) => statusFilter === 'All' || f.status === statusFilter);
+    const q = search.toLowerCase();
+    const base = (forms ?? []).filter((f) => {
+      if (statusFilter !== 'All' && f.status !== statusFilter) return false;
+      if (q && !f.title.toLowerCase().includes(q) && !(f.employeeName ?? '').toLowerCase().includes(q) && !(TYPE_LABELS[f.type] ?? f.type).toLowerCase().includes(q)) return false;
+      return true;
+    });
     return [...base].sort((a, b) => {
       const av = (a[sortCol] ?? '').toString().toLowerCase();
       const bv = (b[sortCol] ?? '').toString().toLowerCase();
       return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
     });
-  }, [forms, statusFilter, sortCol, sortAsc]);
+  }, [forms, statusFilter, sortCol, sortAsc, search]);
 
   function toggleSort(col: SortCol) {
     if (sortCol === col) setSortAsc((v) => !v);
@@ -177,21 +202,30 @@ export function FormsPage() {
   return (
     <div>
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-lg font-semibold text-foreground">Forms &amp; Approvals</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{filtered.length} / {forms?.length ?? 0} forms</p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}
-            className="flex items-center gap-2 text-xs">
-            <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} /> Refresh
-          </Button>
-          <Button size="sm" onClick={() => setComposing('new')}
-            className="flex items-center gap-2 text-xs bg-blue-600 hover:bg-blue-500 text-white">
-            <Plus size={13} /> New Form
-          </Button>
-        </div>
+      <PageHeader
+        title="Forms & Approvals"
+        subtitle={`${filtered.length} of ${forms?.length ?? 0} forms`}
+        actions={
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching} className="text-xs">
+              <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} /> Refresh
+            </Button>
+            <Button size="sm" onClick={() => setComposing('new')} className="text-xs">
+              <Plus size={13} /> New Form
+            </Button>
+          </div>
+        }
+      />
+
+      {/* Search input */}
+      <div className="relative mb-3 max-w-xs">
+        <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by title, employee, type…"
+          className="pl-8 text-xs h-8"
+        />
       </div>
 
       {/* Status tabs */}
@@ -201,11 +235,9 @@ export function FormsPage() {
             <TabsTrigger key={s} value={s}
               className="text-xs px-3 py-1 h-auto rounded-lg data-[state=active]:bg-card data-[state=active]:shadow-sm">
               {s === 'All' ? 'All' : STATUS_LABELS[s as FormStatus]}
-              {s !== 'All' && (
-                <span className="ml-1.5 text-muted-foreground">
-                  {(forms ?? []).filter((f) => f.status === s).length}
-                </span>
-              )}
+              <span className="ml-1.5 text-muted-foreground">
+                {s === 'All' ? (forms ?? []).length : (forms ?? []).filter(f => f.status === s).length}
+              </span>
             </TabsTrigger>
           ))}
         </TabsList>
@@ -213,24 +245,28 @@ export function FormsPage() {
 
       {/* Loading / error / empty */}
       {isLoading && (
-        <div className="flex items-center justify-center py-20 text-muted-foreground">
-          <RefreshCw size={18} className="animate-spin mr-2" /> Loading…
+        <div className="bg-card rounded-xl overflow-hidden ring-1 ring-foreground/10">
+          <div className="divide-y divide-border">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-4 px-4 py-3">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-4 flex-1" />
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {isError && (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
-          <FileCheck size={32} className="text-muted-foreground/40" />
-          <p className="text-sm">Failed to load forms.</p>
-        </div>
+        <EmptyState icon={FileCheck} heading="Failed to load forms." />
       )}
       {!isLoading && !isError && (forms?.length ?? 0) === 0 && (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
-          <FileCheck size={32} className="text-muted-foreground/40" />
-          <p className="text-sm">No forms yet.</p>
-          <button onClick={() => setComposing('new')} className="text-xs text-blue-400 hover:text-blue-300 underline">
-            Create the first one
-          </button>
-        </div>
+        <EmptyState
+          icon={FileCheck}
+          heading="No forms yet."
+          action={{ label: 'Create the first one', onClick: () => setComposing('new') }}
+        />
       )}
 
       {/* Table */}
@@ -255,7 +291,14 @@ export function FormsPage() {
                   </TableCell>
                 </TableRow>
               ) : filtered.map((form) => (
-                <TableRow key={form.id} className="border-b border last:border-0 hover:bg-muted transition-colors">
+                <TableRow
+                  key={form.id}
+                  className={cn(
+                    'border-b border last:border-0 hover:bg-muted transition-colors cursor-pointer',
+                    form.status === 'PendingApproval' && 'border-l-2 border-l-amber-500/60 bg-amber-500/5',
+                  )}
+                  onClick={() => setDetailForm(form)}
+                >
                   <TableCell className="px-4 py-3">
                     <span className="text-foreground font-medium">{form.title}</span>
                     {form.approvedByName && (
@@ -282,7 +325,7 @@ export function FormsPage() {
                     {new Date(form.createdAt).toLocaleDateString()}
                   </TableCell>
                   <TableCell className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1">
+                    <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                       {/* View PDF — available for any non-Draft form */}
                       {form.status !== 'Draft' && (
                         <ActionBtn
@@ -336,7 +379,7 @@ export function FormsPage() {
 
       {/* Approve / Reject / Delete modal */}
       <Dialog open={!!actionModal} onOpenChange={(open) => { if (!open) { setActionModal(null); setActionNote(''); } }}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md" onInteractOutside={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle>
               {actionModal?.type === 'approve' ? 'Approve Form' :
@@ -404,6 +447,110 @@ export function FormsPage() {
           <iframe src={pdfUrl ?? ''} className="flex-1 w-full rounded-b-xl" title="Form PDF" />
         </DialogContent>
       </Dialog>
+
+      {/* Detail Sheet */}
+      {detailForm && (
+        <Sheet open onOpenChange={(open) => { if (!open) setDetailForm(null); }}>
+          <SheetContent className="w-[420px] sm:w-[500px] flex flex-col gap-4 overflow-y-auto">
+            <SheetHeader>
+              <SheetTitle>{detailForm.title}</SheetTitle>
+              <SheetDescription>
+                {TYPE_LABELS[detailForm.type] ?? detailForm.type}
+                {' · '}
+                {new Date(detailForm.createdAt).toLocaleDateString()}
+              </SheetDescription>
+            </SheetHeader>
+
+            {/* Status badge */}
+            <div className="flex items-center gap-2">
+              <Badge className={cn('rounded-full h-auto border text-xs px-2 py-0.5', STATUS_COLORS[detailForm.status])}>
+                {STATUS_LABELS[detailForm.status]}
+              </Badge>
+              {detailForm.employeeName && (
+                <span className="text-xs text-muted-foreground">→ {detailForm.employeeName}</span>
+              )}
+            </div>
+
+            {/* Approval note */}
+            {detailForm.approvalNote && (
+              <div className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">
+                <p className="font-medium text-foreground mb-1">Note</p>
+                {detailForm.approvalNote}
+              </div>
+            )}
+
+            {/* Approved by */}
+            {detailForm.approvedByName && (
+              <p className="text-xs text-muted-foreground">
+                Approved by <span className="signature-font text-emerald-400 text-sm">{detailForm.approvedByName}</span>
+              </p>
+            )}
+
+            {/* PDF link */}
+            {detailForm.status !== 'Draft' && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-fit text-xs"
+                onClick={() => { handleViewPdf(detailForm); setDetailForm(null); }}
+                disabled={pdfMut.isPending}
+              >
+                <FileText size={12} className="mr-1.5" />
+                {pdfMut.isPending ? 'Generating…' : 'View PDF'}
+              </Button>
+            )}
+
+            {/* Action buttons by workflow stage */}
+            <SheetFooter className="flex-col gap-2 sm:flex-col mt-auto">
+              {detailForm.status === 'Draft' && (
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" className="flex-1" onClick={() => { setComposing(detailForm); setDetailForm(null); }}>
+                    Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => { handleSubmit(detailForm); setDetailForm(null); }}
+                    disabled={!detailForm.employeeId}
+                  >
+                    Submit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => { setActionModal({ type: 'delete', form: detailForm }); setActionNote(''); setDetailForm(null); }}
+                  >
+                    Delete
+                  </Button>
+                </div>
+              )}
+              {detailForm.status === 'PendingApproval' && (
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white"
+                    onClick={() => { setActionModal({ type: 'approve', form: detailForm }); setActionNote(''); setDetailForm(null); }}
+                  >
+                    Approve
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    className="flex-1"
+                    onClick={() => { setActionModal({ type: 'reject', form: detailForm }); setActionNote(''); setDetailForm(null); }}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              )}
+              <Button variant="ghost" size="sm" onClick={() => setDetailForm(null)} className="w-full">
+                Close
+              </Button>
+            </SheetFooter>
+          </SheetContent>
+        </Sheet>
+      )}
     </div>
   );
 }

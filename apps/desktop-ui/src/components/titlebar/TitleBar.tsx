@@ -1,7 +1,12 @@
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Minus, Square, X } from 'lucide-react';
 
-const win = getCurrentWindow();
+const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+async function getWin() {
+  if (!isTauri) return null;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  return getCurrentWindow();
+}
 
 export function TitleBar() {
   return (
@@ -20,19 +25,19 @@ export function TitleBar() {
         onMouseDown={(e) => e.stopPropagation()}
       >
         <button
-          onClick={() => win.minimize()}
+          onClick={() => getWin().then((w) => w?.minimize())}
           className="p-1.5 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
         >
           <Minus size={12} />
         </button>
         <button
-          onClick={() => win.toggleMaximize()}
+          onClick={() => getWin().then((w) => w?.toggleMaximize())}
           className="p-1.5 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
         >
           <Square size={12} />
         </button>
         <button
-          onClick={() => win.close()}
+          onClick={() => getWin().then((w) => w?.close())}
           className="p-1.5 rounded hover:bg-destructive hover:text-destructive-foreground text-muted-foreground transition-colors"
         >
           <X size={12} />

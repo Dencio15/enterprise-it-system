@@ -1,9 +1,10 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Users, Plus, Pencil, Eye, RefreshCw, Search,
+  Users, Plus, Pencil, Eye, RefreshCw,
   ChevronUp, ChevronDown, Check,
 } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
 import type { Employee } from '@enterprise-it/shared';
 import {
@@ -14,7 +15,6 @@ import { useDepartments } from '@/features/employees/useDepartments';
 import { usePositions } from '@/features/employees/usePositions';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -24,6 +24,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { InputPhone } from '@/components/ui/input-phone';
 import type { Value as PhoneValue } from 'react-phone-number-input';
 import { cn } from '@/lib/utils';
+import { PageHeader, StatusBadge, EmptyState, TableToolbar } from '@/components/shared';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -112,6 +113,8 @@ export function EmployeesPage() {
   const [search, setSearch]         = useState('');
   const [sortCol, setSortCol]       = useState<SortCol>('name');
   const [sortAsc, setSortAsc]       = useState(true);
+  const [filterDept, setFilterDept]     = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
 
   function toggleSort(col: SortCol) {
     if (sortCol === col) setSortAsc((v) => !v);
@@ -120,19 +123,23 @@ export function EmployeesPage() {
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
-    const base = (employees ?? []).filter((e) =>
-      !q ||
-      e.name.toLowerCase().includes(q) ||
-      (e.departmentName ?? '').toLowerCase().includes(q) ||
-      (e.positionName ?? '').toLowerCase().includes(q) ||
-      (e.employmentStatus ?? '').toLowerCase().includes(q),
-    );
+    const base = (employees ?? []).filter((e) => {
+      if (q &&
+        !e.name.toLowerCase().includes(q) &&
+        !(e.departmentName ?? '').toLowerCase().includes(q) &&
+        !(e.positionName ?? '').toLowerCase().includes(q) &&
+        !(e.employmentStatus ?? '').toLowerCase().includes(q)
+      ) return false;
+      if (filterDept && filterDept !== 'all' && e.departmentId !== filterDept) return false;
+      if (filterStatus && filterStatus !== 'all' && e.employmentStatus !== filterStatus) return false;
+      return true;
+    });
     return [...base].sort((a, b) => {
       const av = (a[sortCol] ?? '').toString().toLowerCase();
       const bv = (b[sortCol] ?? '').toString().toLowerCase();
       return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
     });
-  }, [employees, search, sortCol, sortAsc]);
+  }, [employees, search, sortCol, sortAsc, filterDept, filterStatus]);
 
   function openCreate() {
     setEditing(null); setForm(emptyWizard); setErrors({}); setWizardStep(0); setWizardOpen(true);
@@ -215,44 +222,91 @@ export function EmployeesPage() {
   return (
     <div>
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-lg font-semibold text-foreground">Employees</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{filtered.length} / {employees?.length ?? 0} records</p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-            <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} /> Refresh
-          </Button>
-          <Button size="sm" onClick={openCreate}><Plus size={13} /> Add Employee</Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Employees"
+        subtitle={`${filtered.length} of ${employees?.length ?? 0} records`}
+        actions={
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+              <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} /> Refresh
+            </Button>
+            <Button size="sm" onClick={openCreate}><Plus size={13} /> Add Employee</Button>
+          </div>
+        }
+      />
 
-      {/* Search */}
-      {(employees?.length ?? 0) > 0 && (
-        <div className="relative mb-4 max-w-xs">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search employees…" className="pl-8 text-xs" />
+      {/* Stat cards */}
+      {!isLoading && !isError && (
+        <div className="grid grid-cols-4 gap-3 mb-4">
+          {[
+            { label: 'Total',      value: employees?.length ?? 0,                                               color: 'text-foreground'  },
+            { label: 'Active',     value: (employees ?? []).filter(e => e.employmentStatus === 'Active').length,    color: 'text-emerald-400' },
+            { label: 'On Leave',   value: (employees ?? []).filter(e => e.employmentStatus === 'On Leave').length,  color: 'text-amber-400'   },
+            { label: 'Terminated', value: (employees ?? []).filter(e => e.employmentStatus === 'Terminated').length, color: 'text-red-400'     },
+          ].map(({ label, value, color }) => (
+            <div key={label} className="bg-card rounded-lg border border-border px-4 py-3">
+              <p className="text-xs text-muted-foreground">{label}</p>
+              <p className={cn('text-xl font-semibold mt-0.5', color)}>{value}</p>
+            </div>
+          ))}
         </div>
+      )}
+
+      {/* Toolbar */}
+      {(employees?.length ?? 0) > 0 && (
+        <TableToolbar
+          search={search}
+          onSearch={setSearch}
+          placeholder="Search employees…"
+        >
+          <Select value={filterDept} onValueChange={setFilterDept}>
+            <SelectTrigger className="w-40 text-xs h-8">
+              <SelectValue placeholder="Department" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Departments</SelectItem>
+              {(departments ?? []).map((d) => (
+                <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={filterStatus} onValueChange={setFilterStatus}>
+            <SelectTrigger className="w-36 text-xs h-8">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Statuses</SelectItem>
+              {EMPLOYMENT_STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>{s}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </TableToolbar>
       )}
 
       {isLoading && (
-        <div className="flex items-center justify-center py-20 text-muted-foreground">
-          <RefreshCw size={18} className="animate-spin mr-2" /> Loading…
+        <div className="bg-card rounded-xl overflow-hidden ring-1 ring-foreground/10">
+          <div className="divide-y divide-border">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-4 px-4 py-3">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-4 flex-1" />
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {isError && (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
-          <Users size={32} className="opacity-30" />
-          <p className="text-sm">Failed to load employees.</p>
-        </div>
+        <EmptyState icon={Users} heading="Failed to load employees." />
       )}
       {!isLoading && !isError && (employees?.length ?? 0) === 0 && (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
-          <Users size={32} className="opacity-20" />
-          <p className="text-sm">No employees yet.</p>
-          <Button variant="link" size="sm" onClick={openCreate} className="text-xs h-auto p-0">Add the first one</Button>
-        </div>
+        <EmptyState
+          icon={Users}
+          heading="No employees yet."
+          action={{ label: 'Add the first one', onClick: openCreate }}
+        />
       )}
 
       {/* Table */}
@@ -278,8 +332,15 @@ export function EmployeesPage() {
               ) : filtered.map((e) => (
                 <TableRow key={e.id} className="border-b border last:border-0 hover:bg-muted transition-colors">
                   <TableCell className="px-4 py-3">
-                    <div className="text-foreground font-medium">{e.name}</div>
-                    {e.phone && <div className="text-xs text-muted-foreground">{e.phone}</div>}
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-7 h-7 rounded-full bg-primary/10 text-primary text-[11px] font-bold flex items-center justify-center shrink-0 uppercase">
+                        {e.name.split(' ').map(n => n[0]).slice(0, 2).join('')}
+                      </div>
+                      <div>
+                        <div className="text-foreground font-medium text-sm">{e.name}</div>
+                        {e.phone && <div className="text-xs text-muted-foreground">{e.phone}</div>}
+                      </div>
+                    </div>
                   </TableCell>
                   <TableCell className="px-4 py-3 text-muted-foreground">{e.departmentName ?? '—'}</TableCell>
                   <TableCell className="px-4 py-3 text-muted-foreground">{e.positionName ?? '—'}</TableCell>
@@ -553,19 +614,5 @@ function SortTh({ label, col, active, asc, onSort }: { label: string; col: SortC
         </span>
       </span>
     </TableHead>
-  );
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const colors: Record<string, string> = {
-    active:     'border-emerald-700/30 bg-emerald-900/30 text-emerald-400',
-    'on leave': 'border-amber-700/30 bg-amber-900/30 text-amber-400',
-    terminated: 'border-red-700/30 bg-red-900/30 text-red-400',
-    resigned:   'border-slate-700/30 bg-slate-900/30 text-slate-400',
-  };
-  return (
-    <Badge variant="outline" className={cn('rounded-full text-xs capitalize', colors[status?.toLowerCase()] ?? 'border-border bg-muted text-muted-foreground')}>
-      {status}
-    </Badge>
   );
 }

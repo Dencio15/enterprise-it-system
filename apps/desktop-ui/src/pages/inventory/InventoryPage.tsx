@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react';
 import {
-  Package, Plus, Pencil, Trash2, RefreshCw, Search, ChevronUp, ChevronDown,
+  Package, Plus, Pencil, Trash2, RefreshCw, ChevronUp, ChevronDown,
 } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
 import type { InventoryItem } from '@enterprise-it/shared';
 import {
@@ -17,19 +18,15 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { EmptyState } from '@/components/shared/EmptyState';
+import { TableToolbar } from '@/components/shared/TableToolbar';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const STATUSES = ['Available', 'In Use', 'Under Repair', 'Retired', 'Lost'];
 const CONDITIONS = ['New', 'Good', 'Fair', 'Poor'];
-
-const STATUS_COLORS: Record<string, string> = {
-  available:    'bg-emerald-900/30 text-emerald-400 border-emerald-700/30',
-  'in use':     'bg-blue-900/30 text-blue-400 border-blue-700/30',
-  'under repair': 'bg-amber-900/30 text-amber-400 border-amber-700/30',
-  retired:      'bg-slate-900/30 text-slate-400 border-slate-700/30',
-  lost:         'bg-red-900/30 text-red-400 border-red-700/30',
-};
 
 // ─── Form state ───────────────────────────────────────────────────────────────
 
@@ -81,6 +78,8 @@ export function InventoryPage() {
   const [search, setSearch] = useState('');
   const [sortCol, setSortCol] = useState<SortCol>('name');
   const [sortAsc, setSortAsc] = useState(true);
+  const [filterStatus, setFilterStatus] = useState('');
+  const [filterCondition, setFilterCondition] = useState('');
 
   function toggleSort(col: SortCol) {
     if (sortCol === col) setSortAsc((v) => !v);
@@ -89,19 +88,18 @@ export function InventoryPage() {
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
-    const base = (items ?? []).filter((item) =>
-      !q ||
-      item.name.toLowerCase().includes(q) ||
-      (item.type ?? '').toLowerCase().includes(q) ||
-      (item.serialNumber ?? '').toLowerCase().includes(q) ||
-      (item.status ?? '').toLowerCase().includes(q),
-    );
+    const base = (items ?? []).filter((item) => {
+      if (q && !item.name.toLowerCase().includes(q) && !(item.type ?? '').toLowerCase().includes(q) && !(item.serialNumber ?? '').toLowerCase().includes(q) && !(item.status ?? '').toLowerCase().includes(q)) return false;
+      if (filterStatus && filterStatus !== 'all' && item.status !== filterStatus) return false;
+      if (filterCondition && filterCondition !== 'all' && item.condition !== filterCondition) return false;
+      return true;
+    });
     return [...base].sort((a, b) => {
       const av = (a[sortCol] ?? '').toLowerCase();
       const bv = (b[sortCol] ?? '').toLowerCase();
       return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
     });
-  }, [items, search, sortCol, sortAsc]);
+  }, [items, search, sortCol, sortAsc, filterStatus, filterCondition]);
 
   function openCreate() { setForm(empty); setFormError(''); setModal({ open: true, editing: null }); }
   function openEdit(item: InventoryItem) {
@@ -160,32 +158,68 @@ export function InventoryPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-lg font-semibold text-foreground">Inventory</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{filtered.length} / {items?.length ?? 0} items</p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => refetch()}><RefreshCw size={12} /> Refresh</Button>
-          <Button size="sm" onClick={openCreate}><Plus size={12} /> Add Item</Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Inventory"
+        subtitle={`${filtered.length} of ${items?.length ?? 0} items`}
+        actions={
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => refetch()}><RefreshCw size={12} /> Refresh</Button>
+            <Button size="sm" onClick={openCreate}><Plus size={12} /> Add Item</Button>
+          </div>
+        }
+      />
 
-      {(items?.length ?? 0) > 0 && (
-        <div className="relative mb-4 max-w-xs">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter by name, type, status…" className="pl-8 text-xs" />
+      {!isLoading && !isError && (
+        <div className="grid grid-cols-5 gap-3 mb-4">
+          {[
+            { label: 'Total',        value: items?.length ?? 0,                                                    color: 'text-foreground'   },
+            { label: 'Available',    value: (items ?? []).filter(i => i.status === 'Available').length,            color: 'text-emerald-400'  },
+            { label: 'In Use',       value: (items ?? []).filter(i => i.status === 'In Use').length,               color: 'text-blue-400'     },
+            { label: 'Under Repair', value: (items ?? []).filter(i => i.status === 'Under Repair').length,         color: 'text-amber-400'    },
+            { label: 'Lost',         value: (items ?? []).filter(i => i.status === 'Lost').length,                 color: 'text-red-400'      },
+          ].map(({ label, value, color }) => (
+            <div key={label} className="bg-card rounded-lg border border-border px-4 py-3">
+              <p className="text-xs text-muted-foreground">{label}</p>
+              <p className={cn('text-xl font-semibold mt-0.5', color)}>{value}</p>
+            </div>
+          ))}
         </div>
       )}
 
-      {isLoading && <div className="flex items-center justify-center py-20 text-muted-foreground"><RefreshCw size={18} className="animate-spin mr-2" /> Loading…</div>}
-      {isError && <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground"><Package size={32} className="opacity-40" /><p className="text-sm">Failed to load inventory.</p></div>}
-      {!isLoading && !isError && (items?.length ?? 0) === 0 && (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
-          <Package size={32} className="opacity-40" />
-          <p className="text-sm">No inventory items yet.</p>
-          <Button variant="link" size="sm" onClick={openCreate} className="text-xs h-auto p-0">Add the first one</Button>
+      <TableToolbar search={search} onSearch={setSearch} placeholder="Filter by name, type, serial…">
+        <Select value={filterStatus} onValueChange={setFilterStatus}>
+          <SelectTrigger className="w-36 text-xs h-8"><SelectValue placeholder="Status" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Statuses</SelectItem>
+            {STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={filterCondition} onValueChange={setFilterCondition}>
+          <SelectTrigger className="w-32 text-xs h-8"><SelectValue placeholder="Condition" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Conditions</SelectItem>
+            {CONDITIONS.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </TableToolbar>
+
+      {isLoading && (
+        <div className="bg-card rounded-xl overflow-hidden ring-1 ring-foreground/10">
+          <div className="divide-y divide-border">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-4 px-4 py-3">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-4 flex-1" />
+              </div>
+            ))}
+          </div>
         </div>
+      )}
+      {isError && <EmptyState icon={Package} heading="Failed to load inventory." />}
+      {!isLoading && !isError && (items?.length ?? 0) === 0 && (
+        <EmptyState icon={Package} heading="No inventory items yet." action={{ label: 'Add the first one', onClick: openCreate }} />
       )}
 
       {!isLoading && !isError && (items?.length ?? 0) > 0 && (
@@ -208,25 +242,41 @@ export function InventoryPage() {
                 </TableRow>
               ) : filtered.map((item) => (
                 <TableRow key={item.id}>
-                  <TableCell className="px-4 py-3 text-foreground font-medium">
-                    {item.name}
-                    {item.vendor && <div className="text-xs text-muted-foreground">{item.vendor}</div>}
-                  </TableCell>
+                  {(() => {
+                    const warningDays = 30;
+                    const expiring = item.warrantyExpiresAt
+                      ? (new Date(item.warrantyExpiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24) < warningDays
+                        && new Date(item.warrantyExpiresAt).getTime() > Date.now()
+                      : false;
+                    return (
+                      <TableCell className="px-4 py-3">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-foreground font-medium">{item.name}</span>
+                          {expiring && (
+                            <span title={`Warranty expires ${new Date(item.warrantyExpiresAt!).toLocaleDateString()}`} className="text-amber-400 text-[10px]">⚠</span>
+                          )}
+                        </div>
+                        {item.vendor && <div className="text-xs text-muted-foreground">{item.vendor}</div>}
+                      </TableCell>
+                    );
+                  })()}
                   <TableCell className="px-4 py-3 text-muted-foreground">{item.type ?? '—'}</TableCell>
                   <TableCell className="px-4 py-3 text-muted-foreground font-mono text-xs">{item.serialNumber ?? '—'}</TableCell>
                   <TableCell className="px-4 py-3">
-                    {item.status ? (
-                      <span className={cn('text-xs px-2 py-0.5 rounded-full border', STATUS_COLORS[item.status.toLowerCase()] ?? 'bg-muted text-muted-foreground border-border')}>
-                        {item.status}
-                      </span>
-                    ) : <span className="text-xs text-muted-foreground">—</span>}
+                    {item.status ? <StatusBadge status={item.status} /> : <span className="text-xs text-muted-foreground">—</span>}
                   </TableCell>
                   <TableCell className="px-4 py-3">
-                    {item.assignedMachineId
-                      ? <span className="text-xs px-2 py-0.5 bg-blue-900/30 text-blue-400 border border-blue-700/30 rounded-full">Machine</span>
-                      : item.assignedEmployeeId
-                        ? <span className="text-xs px-2 py-0.5 bg-emerald-900/30 text-emerald-400 border border-emerald-700/30 rounded-full">Employee</span>
-                        : <span className="text-xs text-muted-foreground">Unassigned</span>}
+                    {(() => {
+                      if (item.assignedMachineId) {
+                        const m = machines.find(m => m.id === item.assignedMachineId);
+                        return <span className="text-xs px-2 py-0.5 bg-blue-900/30 text-blue-400 border border-blue-700/30 rounded-full">{m?.hostname ?? 'Machine'}</span>;
+                      }
+                      if (item.assignedEmployeeId) {
+                        const e = employees.find(e => e.id === item.assignedEmployeeId);
+                        return <span className="text-xs px-2 py-0.5 bg-emerald-900/30 text-emerald-400 border border-emerald-700/30 rounded-full">{e?.name ?? 'Employee'}</span>;
+                      }
+                      return <span className="text-xs text-muted-foreground">—</span>;
+                    })()}
                   </TableCell>
                   <TableCell className="px-4 py-3 text-right">
                     <div className="flex items-center justify-end gap-2">

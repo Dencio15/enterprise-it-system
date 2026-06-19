@@ -42,15 +42,35 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 
 // ── Nav data ──────────────────────────────────────────────────
 
-const navItems: { to: string; icon: LucideIcon; label: string }[] = [
-  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard'         },
-  { to: '/machines',  icon: Monitor,         label: 'Machines'          },
-  { to: '/employees', icon: Users,           label: 'Employees'         },
-  { to: '/inventory', icon: Package,         label: 'Inventory'         },
-  { to: '/tasks',     icon: ClipboardList,   label: 'Tasks'             },
-  { to: '/users',     icon: ShieldCheck,     label: 'Users'             },
-  { to: '/forms',     icon: FileCheck,       label: 'Forms & Approvals' },
-  { to: '/settings',  icon: Settings,        label: 'Settings'          },
+const navSections: { label: string; items: { to: string; icon: LucideIcon; label: string }[] }[] = [
+  {
+    label: 'Overview',
+    items: [
+      { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+    ],
+  },
+  {
+    label: 'Operations',
+    items: [
+      { to: '/machines', icon: Monitor,       label: 'Machines' },
+      { to: '/tasks',    icon: ClipboardList, label: 'Tasks'    },
+    ],
+  },
+  {
+    label: 'People',
+    items: [
+      { to: '/employees', icon: Users,       label: 'Employees' },
+      { to: '/users',     icon: ShieldCheck, label: 'Users'     },
+    ],
+  },
+  {
+    label: 'Resources',
+    items: [
+      { to: '/inventory', icon: Package,   label: 'Inventory'         },
+      { to: '/forms',     icon: FileCheck, label: 'Forms & Approvals' },
+      { to: '/settings',  icon: Settings,  label: 'Settings'          },
+    ],
+  },
 ];
 
 // ── Nav item ──────────────────────────────────────────────────
@@ -65,7 +85,7 @@ function NavItem({ to, icon: Icon, label, open }: { to: string; icon: LucideIcon
             'group flex h-9 w-full items-center rounded-lg transition-all duration-200',
             open ? 'px-3' : 'justify-center px-0',
             isActive
-              ? 'bg-[hsl(var(--sidebar-accent))] text-[hsl(var(--sidebar-accent-foreground))] font-medium'
+              ? 'bg-primary/10 text-primary font-semibold border-l-2 border-primary'
               : 'text-[hsl(var(--sidebar-foreground))]/60 hover:bg-[hsl(var(--sidebar-accent))]/60 hover:text-[hsl(var(--sidebar-foreground))]',
           )}
         >
@@ -73,7 +93,7 @@ function NavItem({ to, icon: Icon, label, open }: { to: string; icon: LucideIcon
             <>
               <Icon
                 size={open ? 16 : 18}
-                className={cn('shrink-0 transition-[color,width,height] duration-200', isActive ? 'text-blue-400' : '')}
+                className={cn('shrink-0 transition-[color,width,height] duration-200', isActive ? 'text-primary' : '')}
               />
               <span className={cn(
                 'truncate text-[13px] leading-none transition-all duration-200 whitespace-nowrap',
@@ -81,10 +101,6 @@ function NavItem({ to, icon: Icon, label, open }: { to: string; icon: LucideIcon
               )}>
                 {label}
               </span>
-              <span className={cn(
-                'ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-blue-400 mr-4 transition-opacity duration-200',
-                isActive && open ? 'opacity-100' : 'opacity-0',
-              )} />
             </>
           )}
         </NavLink>
@@ -160,33 +176,50 @@ export function Sidebar() {
           >
             <PanelLeftClose size={14} />
           </button>
-
-          <button
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className={cn(
-              'flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-all duration-200',
-              'text-[hsl(var(--sidebar-foreground))]/40 hover:text-[hsl(var(--sidebar-foreground))]/80 hover:bg-[hsl(var(--sidebar-accent))]',
-              open ? 'opacity-100' : 'opacity-0 w-0 overflow-hidden',
-            )}
-          >
-            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-          </button>
         </div>
 
         {/* Navigation */}
         <nav className="flex-1 py-3 overflow-x-hidden overflow-y-auto">
           <ul className={cn('flex flex-col gap-0.5 transition-all duration-200', open ? 'px-2' : 'items-center px-1.5')}>
-            {navItems.map((item) => (
-              <li key={item.to} className="w-full">
-                <NavItem {...item} open={open} />
-              </li>
+            {navSections.map((section, sectionIdx) => (
+              <React.Fragment key={section.label}>
+                <li className={cn(sectionIdx > 0 && 'mt-3')}>
+                  <p className={cn(
+                    'px-3 mb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/40 transition-all duration-200',
+                    open ? 'opacity-100 h-auto' : 'opacity-0 h-0 overflow-hidden',
+                  )}>
+                    {section.label}
+                  </p>
+                </li>
+                {section.items.map((item) => (
+                  <li key={item.to} className="w-full">
+                    <NavItem {...item} open={open} />
+                  </li>
+                ))}
+              </React.Fragment>
             ))}
           </ul>
         </nav>
 
         {/* User footer */}
         <div className="shrink-0 border-t border-[hsl(var(--sidebar-border))] p-2">
+          {/* Theme toggle row — only visible when expanded */}
+          <div className={cn(
+            'flex items-center justify-end mb-1 transition-all duration-200',
+            open ? 'opacity-100 h-7' : 'opacity-0 h-0 overflow-hidden',
+          )}>
+            <button
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              className={cn(
+                'flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-all duration-200',
+                'text-[hsl(var(--sidebar-foreground))]/40 hover:text-[hsl(var(--sidebar-foreground))]/80 hover:bg-[hsl(var(--sidebar-accent))]',
+              )}
+            >
+              {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+            </button>
+          </div>
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className={cn(
@@ -220,7 +253,7 @@ export function Sidebar() {
             <DropdownMenuContent side={open ? 'top' : 'right'} align={open ? 'end' : 'start'} sideOffset={6} className="w-56">
               <DropdownMenuLabel className="flex items-center gap-2.5 py-2">
                 <Avatar className="w-8 h-8 rounded-lg">
-                  <AvatarFallback className="rounded-lg bg-blue-600/20 text-blue-400 text-[11px] font-bold">
+                  <AvatarFallback className="rounded-lg bg-blue-600/20 border border-blue-600/30 text-blue-400 text-[11px] font-bold">
                     {initials}
                   </AvatarFallback>
                 </Avatar>
