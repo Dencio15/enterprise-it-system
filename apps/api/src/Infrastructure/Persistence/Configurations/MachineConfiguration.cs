@@ -21,7 +21,8 @@ public class MachineConfiguration : IEntityTypeConfiguration<Machine>
             .HasConversion<string>()
             .HasMaxLength(20)
             .HasDefaultValue(MachineStatus.Offline)
-            .HasSentinel(MachineStatus.Pending);
+            // Pending is the enum's zero value, so EF would skip it on insert and the database would store Offline
+            .ValueGeneratedNever();
 
         builder.Property(m => m.ContainerType)
             .HasConversion<string>()

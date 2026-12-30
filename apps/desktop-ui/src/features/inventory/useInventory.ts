@@ -12,6 +12,16 @@ export function useInventory() {
   });
 }
 
+export function useAssignInventory() {
+  const token = useAuthStore((s) => s.token);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, machineId }: { id: string; machineId: string | null }) =>
+      request<void>(`/api/inventory/${id}/machine`, { method: 'PUT', body: JSON.stringify({ machineId }) }, token),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['inventory'] }),
+  });
+}
+
 export function useCreateInventory() {
   const token = useAuthStore((s) => s.token);
   const qc = useQueryClient();

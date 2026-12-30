@@ -1,37 +1,51 @@
+import { LoadingState, ErrorState } from '@/components/PageState';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Monitor, Cpu, MemoryStick, HardDrive, ArrowUp, ArrowDown, RefreshCw, CheckCircle, XCircle, ClipboardList } from 'lucide-react';
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
-} from '@/components/ui/dialog';
+import { useLocation, useParams, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Monitor, Cpu, MemoryStick, HardDrive, ArrowUp, ArrowDown, RefreshCw, ClipboardList } from 'lucide-react';
+import { TaskDetailDialog } from '@/features/tasks/TaskDetailDialog';
+import { useEmployees } from '@/features/employees/useEmployees';
+import { useAssignEmployee, useDeleteMachine, useResetMachineKey } from '@/features/machines/useMachineAdmin';
+import { usePermissions } from '@/lib/permissions';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
 import { useMachines } from '@/features/machines/useMachines';
-import { useMachineTasks, useUpdateTaskStatus } from '@/features/tasks/useTasks';
+import { useMachineTasks } from '@/features/tasks/useTasks';
 import { useMachineMetrics } from '@/features/machines/useMachineMetrics';
+import { useMachineSubscription } from '@/features/machines/useMachineSubscription';
+import { MachineActions } from '@/features/machines/MachineActions';
 import { useMachineStore } from '@/store/machineStore';
 import type { TaskDto } from '@enterprise-it/shared';
 
 export function MachineDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: machines = [] } = useMachines();
+  const openedDirectly = useLocation().key === 'default';
+  const { data: machines = [], isLoading, isError, error, refetch } = useMachines();
   const { data: tasksData, isLoading: tasksLoading } = useMachineTasks(id, 1, 30);
   const tasks = tasksData?.items ?? [];
   const liveMetrics = useMachineStore((s) => id ? s.liveMetrics[id] : undefined);
   const liveStatus  = useMachineStore((s) => id ? s.liveStatus[id] : undefined);
 
+  useMachineSubscription(id);
   const { data: metrics = [] } = useMachineMetrics(id, 60);
   const [selectedTask, setSelectedTask] = useState<TaskDto | null>(null);
 
   const machine = machines.find((m) => m.id === id);
+  const { isAdmin, canEdit } = usePermissions();
+  const { data: employees = [] } = useEmployees();
+  const assign = useAssignEmployee();
+  const resetKey = useResetMachineKey();
+  const remove = useDeleteMachine();
+  const [ask, setAsk] = useState<'reset' | 'remove' | null>(null);
 
+  if (isLoading) return <LoadingState what="this PC" />;
+  if (!machine && isError) return <ErrorState what="this PC" error={error} onRetry={refetch} />;
   if (!machine) {
     return (
       <div className="flex flex-col items-center justify-center py-20 gap-3 text-muted-foreground">
         <Monitor size={32} className="text-muted-foreground/40" />
-        <p className="text-sm">Machine not found.</p>
+        <p className="text-sm">This PC does not exist. It may have been removed.</p>
         <button onClick={() => navigate('/machines')} className="text-xs text-blue-400 hover:text-blue-300 underline">
           Back to Machines
         </button>
@@ -55,7 +69,7 @@ export function MachineDetailPage() {
     <div className="space-y-5">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => navigate('/machines')}>
+        <Button variant="ghost" size="icon" aria-label="Back" className="h-7 w-7" onClick={() => openedDirectly ? navigate('/machines') : navigate(-1)}>
           <ArrowLeft size={16} />
         </Button>
         <div className="flex-1 min-w-0">
@@ -68,6 +82,7 @@ export function MachineDetailPage() {
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">{machine.ipAddress ?? machine.macAddress}</p>
         </div>
+        {canEdit && <MachineActions machineId={machine.id} hostname={machine.hostname} online={status === 'Online'} />}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -81,7 +96,17 @@ export function MachineDetailPage() {
             <InfoRow label="OS"          value={machine.os ?? '—'} />
             <InfoRow label="CPU Model"   value={machine.cpu ?? '—'} />
             <InfoRow label="RAM"         value={machine.ramMb ? `${Math.round(machine.ramMb / 1024)} GB` : '—'} />
-            <InfoRow label="Employee"    value={machine.assignedEmployeeName ?? 'Unassigned'} />
+            {canEdit ? (
+              <div className="flex items-center justify-between gap-4">
+                <label htmlFor="machine-employee" className="text-xs text-muted-foreground shrink-0">Employee</label>
+                <select id="machine-employee" value={machine.assignedEmployeeId ?? ''} disabled={assign.isPending}
+                  onChange={(e) => assign.mutate({ id: machine.id, employeeId: e.target.value || null })}
+                  className="h-7 max-w-[60%] rounded-md border border-input bg-transparent px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <option value="">Unassigned</option>
+                  {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+                </select>
+              </div>
+            ) : <InfoRow label="Employee" value={machine.assignedEmployeeName ?? 'Unassigned'} />}
             <InfoRow label="Registered"  value={new Date(machine.registeredAt).toLocaleDateString()} />
             <InfoRow label="Last Seen"   value={machine.lastSeenAt ? new Date(machine.lastSeenAt).toLocaleTimeString() : '—'} />
           </CardContent>
@@ -98,9 +123,9 @@ export function MachineDetailPage() {
               <div className="space-y-3">
                 <GaugeBar icon={Cpu}         label="CPU"      pct={cpu}  unit="%" color={gaugeColor(cpu)} />
                 <GaugeBar icon={MemoryStick} label="RAM"      pct={ram}  unit="%" color={gaugeColor(ram)} />
-                <GaugeBar icon={HardDrive}   label="Disk"     value={disk != null ? `${disk} GB` : '—'} />
-                <GaugeBar icon={ArrowUp}     label="Upload"   value={up   != null ? `${up} kb/s` : '—'} />
-                <GaugeBar icon={ArrowDown}   label="Download" value={down != null ? `${down} kb/s` : '—'} />
+                <GaugeBar icon={HardDrive}   label="Disk size" value={disk != null ? `${disk} GB` : '—'} />
+                <GaugeBar icon={ArrowUp}     label="Upload"   value={up   != null ? `${up} KB/s` : '—'} />
+                <GaugeBar icon={ArrowDown}   label="Download" value={down != null ? `${down} KB/s` : '—'} />
               </div>
             ) : (
               <div className="flex items-center gap-2 text-muted-foreground text-sm py-4">
@@ -162,6 +187,27 @@ export function MachineDetailPage() {
         </CardContent>
       </Card>
 
+      {isAdmin && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setAsk('reset')}>Reset agent key</Button>
+          <Button variant="outline" size="sm" className="text-red-400" onClick={() => setAsk('remove')}>Remove this PC</Button>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={!!ask} onClose={() => setAsk(null)} action={ask === 'reset' ? 'Reset key' : 'Remove PC'}
+        title={ask === 'reset' ? `Reset the key of ${machine.hostname}?` : `Remove ${machine.hostname}?`}
+        onConfirm={async () => {
+          if (ask === 'reset') { await resetKey.mutateAsync(machine.id); return; }
+          await remove.mutateAsync(machine.id);
+          navigate('/machines', { replace: true });
+        }}
+      >
+        {ask === 'reset'
+          ? 'Use this after reinstalling the PC. Its old key stops working, and the next PC that registers with this MAC address gets a new one.'
+          : 'Its tasks and CPU and RAM history are deleted too. This cannot be undone. The PC must be offline and off the floor plan.'}
+      </ConfirmDialog>
+
       {/* Task detail dialog */}
       {selectedTask && (
         <TaskDetailDialog
@@ -170,90 +216,6 @@ export function MachineDetailPage() {
         />
       )}
     </div>
-  );
-}
-
-function TaskDetailDialog({ task, onClose }: { task: TaskDto; onClose: () => void }) {
-  const [output, setOutput] = useState('');
-  const update = useUpdateTaskStatus();
-  const isPending = task.status === 'Pending' || task.status === 'Running';
-
-  function handleUpdate(status: 'completed' | 'failed') {
-    update.mutate({ id: task.id, status, output: output || undefined }, {
-      onSuccess: onClose,
-    });
-  }
-
-  return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 capitalize">
-            {task.action} Task
-            <TaskBadge status={task.status} />
-          </DialogTitle>
-          <DialogDescription>
-            Created {new Date(task.createdAt).toLocaleString()}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-3 text-xs">
-          {task.payload && (
-            <div className="space-y-1">
-              <p className="text-muted-foreground">Payload</p>
-              <pre className="bg-muted rounded-lg p-3 text-foreground overflow-auto text-[10px] max-h-32 whitespace-pre-wrap">
-                {(() => { try { return JSON.stringify(JSON.parse(task.payload), null, 2); } catch { return task.payload; } })()}
-              </pre>
-            </div>
-          )}
-          {task.output && (
-            <div className="space-y-1">
-              <p className="text-muted-foreground">Output</p>
-              <p className="bg-muted rounded-lg p-3 text-foreground text-[10px]">{task.output}</p>
-            </div>
-          )}
-
-          {isPending && (
-            <div className="space-y-1.5 pt-1">
-              <label className="text-muted-foreground">Output / note (optional)</label>
-              <Textarea
-                value={output}
-                onChange={(e) => setOutput(e.target.value)}
-                rows={2}
-                placeholder="e.g. completed successfully"
-                className="resize-none text-[11px]"
-              />
-            </div>
-          )}
-        </div>
-
-        <DialogFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
-          {isPending && (
-            <>
-              <Button
-                size="sm"
-                onClick={() => handleUpdate('failed')}
-                disabled={update.isPending}
-                className="flex items-center gap-1.5 text-red-300 bg-red-900/30 border border-red-700/40 hover:bg-red-900/50"
-              >
-                <XCircle size={12} />
-                Mark Failed
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => handleUpdate('completed')}
-                disabled={update.isPending}
-                className="flex items-center gap-1.5 text-emerald-300 bg-emerald-900/30 border border-emerald-700/40 hover:bg-emerald-900/50"
-              >
-                <CheckCircle size={12} />
-                Mark Complete
-              </Button>
-            </>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 

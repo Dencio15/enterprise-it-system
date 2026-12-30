@@ -34,6 +34,15 @@ public class AppTask
         };
     }
 
+    public bool IsFinished => Status is not (Enums.TaskStatus.Pending or Enums.TaskStatus.Running);
+
+    public void Cancel(string? output = null)
+    {
+        Status = Enums.TaskStatus.Cancelled;
+        Output = output;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
     public void MarkRunning()
     {
         Status = Enums.TaskStatus.Running;

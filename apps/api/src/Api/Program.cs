@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using EnterpriseIT.Api.Hubs;
 using EnterpriseIT.Api.Services;
@@ -5,7 +6,9 @@ using EnterpriseIT.Api.WebSockets;
 using EnterpriseIT.Application.Interfaces;
 using EnterpriseIT.Infrastructure;
 using EnterpriseIT.Infrastructure.Persistence;
+using EnterpriseIT.Application.Features.Forms;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
@@ -33,9 +36,20 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
         };
 
-        // SignalR hubs receive JWT from query string
         options.Events = new JwtBearerEvents
         {
+            // Role and active state come from the database on every request, so a change works at once
+            OnTokenValidated = async context =>
+            {
+                var users = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
+                var id = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var user = Guid.TryParse(id, out var userId)
+                    ? await users.GetByIdAsync(userId, context.HttpContext.RequestAborted)
+                    : null;
+                if (user is not { IsActive: true }) { context.Fail("This account is not active."); return; }
+                ((ClaimsIdentity)context.Principal!.Identity!).AddClaim(new Claim(ClaimTypes.Role, user.Role));
+            },
+            // SignalR hubs receive JWT from query string
             OnMessageReceived = context =>
             {
                 var accessToken = context.Request.Query["access_token"];
@@ -48,6 +62,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddAuthorization();
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+builder.Services.AddDataProtection().SetApplicationName("EnterpriseIT");
+builder.Services.AddSingleton<ISecretProtector, SecretProtector>();
+builder.Services.AddSingleton(builder.Configuration.GetSection("Forms").Get<FormApprovalOptions>() ?? new FormApprovalOptions());
 
 // MediatR
 builder.Services.AddMediatR(cfg =>
@@ -65,6 +85,8 @@ builder.Services.AddSingleton<AgentConnectionManager>();
 builder.Services.AddSingleton<IAgentConnectionManager>(sp => sp.GetRequiredService<AgentConnectionManager>());
 builder.Services.AddSingleton<EnterpriseIT.Application.Interfaces.IAgentNotifier>(sp => sp.GetRequiredService<AgentConnectionManager>());
 builder.Services.AddTransient<AgentWebSocketHandler>();
+builder.Services.AddSingleton<IRemoteSessions, RemoteSessions>();
+builder.Services.AddTransient<IRemoteViewer, SignalRRemoteViewer>();
 
 // CORS for Tauri dev
 var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
@@ -79,6 +101,7 @@ builder.Services.AddCors(options =>
 builder.Services.AddInfrastructure();
 
 // Background services
+builder.Services.AddHostedService<EnterpriseIT.Infrastructure.Services.StaleStatusService>();
 builder.Services.AddHostedService<EnterpriseIT.Infrastructure.Services.MetricsRetentionService>();
 
 builder.Services.AddControllers();
@@ -99,7 +122,8 @@ if (app.Environment.IsDevelopment())
         var adminUser = EnterpriseIT.Domain.Entities.User.Create(
             username: "admin",
             email: "admin@enterprise.local",
-            passwordHash: BCrypt.Net.BCrypt.HashPassword("Admin@123"));
+            passwordHash: BCrypt.Net.BCrypt.HashPassword("Admin@123"),
+            role: EnterpriseIT.Domain.Entities.Roles.Admin);
         db.Users.Add(adminUser);
         db.SaveChanges();
         Console.WriteLine("[DEV] Seeded admin user — username: admin, password: Admin@123");
@@ -107,7 +131,12 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors();
-app.UseWebSockets();
+// An agent that vanished without closing (power cut, cable) is dropped after a missed ping
+app.UseWebSockets(new WebSocketOptions
+{
+    KeepAliveInterval = TimeSpan.FromSeconds(30),
+    KeepAliveTimeout = TimeSpan.FromSeconds(30)
+});
 app.UseAuthentication();
 app.UseAuthorization();
 

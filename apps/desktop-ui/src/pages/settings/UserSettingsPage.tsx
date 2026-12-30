@@ -1,3 +1,4 @@
+import { LoadingState, ErrorState } from '@/components/PageState';
 import { useState, useEffect } from 'react';
 import { Settings, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 
 export function UserSettingsPage() {
-  const { data: settings, isLoading } = useUserSettings();
+  const { data: settings, isLoading, isLoadingError: isError, error, refetch } = useUserSettings();
   const upsert = useUpsertUserSettings();
 
   const [gmailSender, setGmailSender] = useState('');
@@ -46,8 +47,8 @@ export function UserSettingsPage() {
       </div>
 
       {isLoading ? (
-        <div className="text-muted-foreground text-sm">Loading…</div>
-      ) : (
+        <LoadingState what="settings" />
+      ) : isError ? <ErrorState what="settings" error={error} onRetry={refetch} /> : (
         <Card>
           <CardContent className="pt-5 space-y-4">
             <div>
@@ -62,8 +63,8 @@ export function UserSettingsPage() {
 
             <div className="space-y-3">
               <div>
-                <Label className="text-xs text-muted-foreground mb-1 block">Gmail Address</Label>
-                <Input
+                <Label htmlFor="user-settings-gmail-address" className="text-xs text-muted-foreground mb-1 block">Gmail Address</Label>
+                <Input id="user-settings-gmail-address"
                   type="email"
                   value={gmailSender}
                   onChange={(e) => setGmailSender(e.target.value)}
@@ -72,11 +73,11 @@ export function UserSettingsPage() {
               </div>
 
               <div>
-                <Label className="text-xs text-muted-foreground mb-1 block">
+                <Label htmlFor="user-settings-app-password" className="text-xs text-muted-foreground mb-1 block">
                   App Password {settings?.hasAppPass && <span className="text-emerald-400 ml-1">✓ configured</span>}
                 </Label>
                 <div className="relative">
-                  <Input
+                  <Input id="user-settings-app-password"
                     type={showPass ? 'text' : 'password'}
                     value={gmailAppPass}
                     onChange={(e) => setGmailAppPass(e.target.value)}
@@ -85,6 +86,7 @@ export function UserSettingsPage() {
                   />
                   <button
                     type="button"
+                    aria-label={showPass ? 'Hide app password' : 'Show app password'}
                     onClick={() => setShowPass((v) => !v)}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                   >

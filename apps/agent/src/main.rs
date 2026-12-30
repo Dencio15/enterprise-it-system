@@ -2,6 +2,8 @@ mod config;
 mod core;
 mod network;
 mod commands;
+#[cfg(windows)]
+mod remote;
 
 use anyhow::Result;
 use tracing::info;

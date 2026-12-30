@@ -18,6 +18,7 @@ export function ProfilePage() {
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
 
   useEffect(() => {
     if (self) {
@@ -35,8 +36,9 @@ export function ProfilePage() {
   function handlePasswordSubmit(e: FormEvent) {
     e.preventDefault();
     if (!userId || newPassword.length < 6) return;
-    changePassword.mutate({ id: userId, newPassword });
-    setNewPassword('');
+    changePassword.mutate({ id: userId, newPassword, currentPassword }, {
+      onSuccess: () => { setNewPassword(''); setCurrentPassword(''); },
+    });
   }
 
   return (
@@ -80,6 +82,10 @@ export function ProfilePage() {
             <CardDescription>Choose a new password (min. 6 characters)</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="profile-current-password">Current password</Label>
+              <Input id="profile-current-password" type="password" autoComplete="current-password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="profile-new-password">New password</Label>
               <Input

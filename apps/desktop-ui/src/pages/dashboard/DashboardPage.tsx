@@ -1,10 +1,13 @@
-import { Monitor, Users, Package, Cpu, MemoryStick, CheckCircle, XCircle, Clock, AlertTriangle } from 'lucide-react';
+import { Monitor, Users, Package, Cpu, MemoryStick, CheckCircle, XCircle, Clock, HardDrive, WifiOff } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useMachines } from '@/features/machines/useMachines';
 import { useEmployees } from '@/features/employees/useEmployees';
 import { useInventory } from '@/features/inventory/useInventory';
 import { useTasks } from '@/features/tasks/useTasks';
+import { useMachineSubscriptions } from '@/features/machines/useMachineSubscription';
+import { useMachineAlerts } from '@/features/machines/useMachineAlerts';
 import { useMachineStore } from '@/store/machineStore';
+import type { MachineAlert } from '@enterprise-it/shared';
 import { Card, CardContent } from '@/components/ui/card';
 
 function timeAgo(dateStr: string): string {
@@ -19,7 +22,7 @@ function timeAgo(dateStr: string): string {
 
 export function DashboardPage() {
   const navigate = useNavigate();
-  const { data: machines = [] } = useMachines();
+  const { data: machines = [], isLoading, isError } = useMachines();
   const { data: employees = [] } = useEmployees();
   const { data: items = [] } = useInventory();
   const { data: tasksData } = useTasks(1, 5);
@@ -36,19 +39,12 @@ export function DashboardPage() {
 
   // Average live metrics across online machines
   const onlineIds = machines.filter((m) => getStatus(m) === 'Online').map((m) => m.id);
+  useMachineSubscriptions(onlineIds);
   const metricValues = onlineIds.map((id) => liveMetrics[id]).filter(Boolean);
   const avgCpu = metricValues.length ? Math.round(metricValues.reduce((s, m) => s + (m!.cpuPct ?? 0), 0) / metricValues.length) : null;
   const avgRam = metricValues.length ? Math.round(metricValues.reduce((s, m) => s + (m!.ramPct ?? 0), 0) / metricValues.length) : null;
 
-  // Machines requiring attention: offline + seen in last 24h, sorted most-recent first
-  const now = Date.now();
-  const attention = machines
-    .filter((m) => {
-      if (getStatus(m) !== 'Offline') return false;
-      if (!m.lastSeenAt) return false;
-      return now - new Date(m.lastSeenAt).getTime() < 24 * 60 * 60 * 1000;
-    })
-    .sort((a, b) => new Date(b.lastSeenAt!).getTime() - new Date(a.lastSeenAt!).getTime());
+  const { data: alerts = [], isLoading: alertsLoading, isError: alertsError } = useMachineAlerts();
 
   return (
     <div className="space-y-6">
@@ -56,6 +52,12 @@ export function DashboardPage() {
         <h1 className="text-lg font-semibold text-foreground">Dashboard</h1>
         <p className="text-sm text-muted-foreground mt-0.5">System overview</p>
       </div>
+
+      {isError && (
+        <p role="alert" className="text-sm text-red-400">
+          Couldn't load machines. The numbers below may be missing or out of date.
+        </p>
+      )}
 
       {/* Stat cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -85,29 +87,34 @@ export function DashboardPage() {
           <CardContent className="pt-4">
             <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-4">
               Needs Attention
-              {attention.length > 0 && (
+              {alerts.length > 0 && (
                 <span className="ml-2 px-1.5 py-0.5 bg-amber-500/20 text-amber-400 rounded text-xs normal-case">
-                  {attention.length}
+                  {alerts.length}
                 </span>
               )}
             </h2>
-            {attention.length === 0 ? (
+            {alertsError && alerts.length > 0 && <p role="alert" className="mb-2 text-xs text-red-400">Couldn't refresh. This list may be out of date.</p>}
+            {alerts.length === 0 ? (
               <div className="flex items-center gap-2 text-muted-foreground text-sm py-4">
-                <CheckCircle size={16} className="text-emerald-500" />
-                All machines are healthy
+                {isLoading || alertsLoading ? 'Loading…' : isError || alertsError ? 'Machine status unknown' : machines.length === 0 ? 'No machines registered.' : (
+                  <>
+                    <CheckCircle size={16} className="text-emerald-500" />
+                    Nothing needs attention
+                  </>
+                )}
               </div>
             ) : (
-              <div className="space-y-2">
-                {attention.map((m) => (
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {alerts.map((a) => (
                   <button
-                    key={m.id}
-                    onClick={() => navigate(`/machines/${m.id}`)}
+                    key={`${a.machineId} ${a.kind}`}
+                    onClick={() => navigate(`/machines/${a.machineId}`)}
                     className="w-full flex items-center gap-2 text-sm text-foreground hover:bg-muted rounded-lg px-2 py-1.5 transition-colors text-left"
                   >
-                    <AlertTriangle size={14} className="text-amber-400 shrink-0" />
-                    <span className="truncate font-mono text-xs">{m.hostname}</span>
+                    <AlertIcon kind={a.kind} />
+                    <span className="truncate font-mono text-xs">{a.hostname}</span>
                     <span className="text-xs text-muted-foreground ml-auto shrink-0">
-                      {m.lastSeenAt ? timeAgo(m.lastSeenAt) : '—'}
+                      {alertText(a)}
                     </span>
                   </button>
                 ))}
@@ -140,6 +147,17 @@ export function DashboardPage() {
       </Card>
     </div>
   );
+}
+
+function AlertIcon({ kind }: { kind: MachineAlert['kind'] }) {
+  const [Icon, color] = { offline: [WifiOff, 'text-red-400'], disk: [HardDrive, 'text-red-400'], cpu: [Cpu, 'text-amber-400'] }[kind] as [typeof Cpu, string];
+  return <Icon size={14} className={`${color} shrink-0`} />;
+}
+
+function alertText(a: MachineAlert): string {
+  if (a.kind === 'disk') return `Disk almost full, ${a.value}% free`;
+  if (a.kind === 'cpu') return `CPU ${a.value}% for 10+ min`;
+  return `Offline, seen ${a.since ? timeAgo(a.since) : 'long ago'}`;
 }
 
 function StatCard({ icon: Icon, label, value, color }: { icon: React.ElementType; label: string; value: number; color: string }) {
@@ -196,6 +214,7 @@ function MetricGauge({ icon: Icon, label, value }: { icon: React.ElementType; la
 function TaskStatusIcon({ status }: { status: string }) {
   if (status === 'Completed') return <CheckCircle size={14} className="text-emerald-400 shrink-0" />;
   if (status === 'Failed')    return <XCircle     size={14} className="text-red-400 shrink-0" />;
+  if (status === 'Cancelled') return <XCircle     size={14} className="text-muted-foreground shrink-0" />;
   return <Clock size={14} className="text-amber-400 shrink-0" />;
 }
 

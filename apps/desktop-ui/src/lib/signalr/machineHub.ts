@@ -18,7 +18,8 @@ export function useMachineHub() {
 
     const connection = new HubConnectionBuilder()
       .withUrl(`${API_BASE}/hubs/machines?access_token=${token}`)
-      .withAutomaticReconnect()
+      // Keep trying for as long as the app is open: 2, 4, 8 ... at most every 30 seconds
+      .withAutomaticReconnect({ nextRetryDelayInMilliseconds: (r) => Math.min(30_000, 2000 * 2 ** r.previousRetryCount) })
       .build();
 
     connectionRef.current = connection;
@@ -40,11 +41,27 @@ export function useMachineHub() {
       qc.invalidateQueries({ queryKey: ['canvas'] });
     });
 
-    connection.start()
-      .then(() => setHubConnection(connection))
-      .catch(console.error);
+    // The server forgets which PCs we follow when the connection breaks. Null and back makes every page follow again.
+    connection.onreconnecting(() => setHubConnection(null));
+    connection.onreconnected(() => { setHubConnection(connection); qc.invalidateQueries(); });
+
+    let stopped = false;
+    let retry: ReturnType<typeof setTimeout>;
+    const start = (wait = 2000) => {
+      connection.start()
+        .then(() => {
+          if (stopped) return;
+          setHubConnection(connection);
+          // Not the first try: pages opened meanwhile show an error
+          if (wait > 2000) qc.invalidateQueries();
+        })
+        .catch(() => { if (!stopped) retry = setTimeout(() => start(Math.min(30_000, wait * 2)), wait); });
+    };
+    start();
 
     return () => {
+      stopped = true;
+      clearTimeout(retry);
       setHubConnection(null);
       if (connection.state !== HubConnectionState.Disconnected) {
         connection.stop();

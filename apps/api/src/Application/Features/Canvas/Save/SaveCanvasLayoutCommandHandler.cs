@@ -5,7 +5,7 @@ using MediatR;
 
 namespace EnterpriseIT.Application.Features.Canvas.Save;
 
-public class SaveCanvasLayoutCommandHandler(ICanvasRepository repo)
+public class SaveCanvasLayoutCommandHandler(ICanvasRepository repo, IAuditService audit)
     : IRequestHandler<SaveCanvasLayoutCommand, Result<CanvasLayoutDto>>
 {
     public async Task<Result<CanvasLayoutDto>> Handle(SaveCanvasLayoutCommand request, CancellationToken ct)
@@ -24,6 +24,7 @@ public class SaveCanvasLayoutCommandHandler(ICanvasRepository repo)
         }
 
         await repo.SaveChangesAsync(ct);
+        await audit.LogAsync("Canvas.Updated", "CanvasLayout", layout.Id, details: $"{layout.Department} floor {layout.Floor}", ct: ct);
         return Result.Ok(new CanvasLayoutDto(layout.Id, layout.Department, layout.Floor, layout.LayoutJson, layout.UpdatedAt));
     }
 }

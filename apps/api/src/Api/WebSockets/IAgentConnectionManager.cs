@@ -5,7 +5,8 @@ namespace EnterpriseIT.Api.WebSockets;
 public interface IAgentConnectionManager
 {
     void Register(Guid machineId, WebSocket socket);
-    void Unregister(Guid machineId);
+    /// <summary>False when a newer connection already replaced this one.</summary>
+    bool Unregister(Guid machineId, WebSocket socket);
     bool IsConnected(Guid machineId);
     Task SendAsync(Guid machineId, object message, CancellationToken ct = default);
 }

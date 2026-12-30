@@ -16,22 +16,27 @@ public class RegisterMachineCommandHandler(
     {
         var existing = await machineRepository.GetByMacAddressAsync(request.Mac, ct);
 
+        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+
         if (existing is not null)
         {
-            existing.MarkOnline(request.Ip);
+            // Anyone can send a MAC address, so it must not be enough to get an existing PC's key
+            if (!existing.CanRegisterAgain)
+                return Result.Fail("This PC is already registered. An admin has to reset its key first.");
+
+            existing.RegisterAgain(request.Hostname, request.Ip, request.Os, request.Cpu, request.Ram, token);
             await machineRepository.SaveChangesAsync(ct);
 
             await auditService.LogAsync(
-                action: "Machine.Reconnected",
+                action: "Machine.RegisteredAgain",
                 entityType: "Machine",
                 entityId: existing.Id,
-                details: $"{{\"mac\":\"{request.Mac}\",\"hostname\":\"{request.Hostname}\"}}",
+                details: $"mac={request.Mac} hostname={request.Hostname}",
                 ct: ct);
 
-            return Result.Ok(new RegisterMachineResponse(existing.Id, existing.MachineToken, IsNew: false));
+            return Result.Ok(new RegisterMachineResponse(existing.Id, token, IsNew: false));
         }
 
-        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
         var machine = Machine.Register(
             request.Hostname, request.Mac, request.Ip,
             request.Os, request.Cpu, request.Ram, token);

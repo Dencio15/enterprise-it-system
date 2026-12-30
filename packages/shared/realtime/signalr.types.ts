@@ -16,3 +16,13 @@ export interface TaskCompletedPayload {
   status: TaskStatus;
   output: string | null;
 }
+
+export interface RemoteAllowedPayload { sessionId: string }
+export interface RemoteEndedPayload { sessionId: string; reason: string }
+
+/** One mouse or keyboard action. x and y go from 0 to 1 across the screen. code is KeyboardEvent.code. */
+export type RemoteInputEvent =
+  | { kind: 'move'; x: number; y: number }
+  | { kind: 'down' | 'up'; button: number }
+  | { kind: 'wheel'; delta: number }
+  | { kind: 'key'; code: string; down: boolean };

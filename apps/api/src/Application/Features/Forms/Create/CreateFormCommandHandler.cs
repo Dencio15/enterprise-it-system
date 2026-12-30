@@ -21,7 +21,7 @@ public class CreateFormCommandHandler(IFormRepository repo, IAuditService audit)
         var form = FormEntity.Create(request.Type, request.Title.Trim(), request.Payload, request.EmployeeId, request.CreatedBy);
         await repo.AddAsync(form, ct);
         await repo.SaveChangesAsync(ct);
-        await audit.LogAsync("Form", "Created", form.Id, request.CreatedBy, $"type={form.Type},title={form.Title}", ct);
+        await audit.LogAsync("Form.Created", "Form", form.Id, request.CreatedBy, $"type={form.Type},title={form.Title}", ct);
 
         return Result.Ok(form.ToDto());
     }

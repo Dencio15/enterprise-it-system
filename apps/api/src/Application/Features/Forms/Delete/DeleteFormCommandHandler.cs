@@ -15,7 +15,7 @@ public class DeleteFormCommandHandler(IFormRepository repo, IAuditService audit)
 
         await repo.DeleteAsync(form, ct);
         await repo.SaveChangesAsync(ct);
-        await audit.LogAsync("Form", "Deleted", form.Id, request.DeletedBy, $"title={form.Title}", ct);
+        await audit.LogAsync("Form.Deleted", "Form", form.Id, request.DeletedBy, $"title={form.Title}", ct);
 
         return Result.Ok();
     }

@@ -1,3 +1,4 @@
+using EnterpriseIT.Domain.Entities;
 using EnterpriseIT.Application.Features.Canvas.Create;
 using EnterpriseIT.Application.Features.Canvas.Delete;
 using EnterpriseIT.Application.Features.Canvas.GetAll;
@@ -19,6 +20,7 @@ public class CanvasController(ISender sender) : ControllerBase
         return Ok(result.Value);
     }
 
+    [Authorize(Roles = Roles.Editors)]
     [HttpPost("/api/canvas")]
     public async Task<IActionResult> Create([FromBody] CreateCanvasLayoutCommand command, CancellationToken ct)
     {
@@ -28,6 +30,7 @@ public class CanvasController(ISender sender) : ControllerBase
         return Created($"/api/canvas/{result.Value.Id}", result.Value);
     }
 
+    [Authorize(Roles = Roles.Editors)]
     [HttpPut("/api/canvas/{id:guid}")]
     public async Task<IActionResult> Save(Guid id, [FromBody] SaveCanvasBody body, CancellationToken ct)
     {
@@ -42,6 +45,7 @@ public class CanvasController(ISender sender) : ControllerBase
         return Ok(result.Value);
     }
 
+    [Authorize(Roles = Roles.Editors)]
     [HttpDelete("/api/canvas/{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {

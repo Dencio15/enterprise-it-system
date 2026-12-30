@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using EnterpriseIT.Application.DTOs.Tasks;
 using EnterpriseIT.Application.Interfaces;
 using FluentResults;
@@ -18,18 +19,22 @@ public class UpdateTaskStatusCommandHandler(
         if (task is null)
             return Result.Fail<TaskDto>("Task not found.");
 
+        if (task.IsFinished)
+            return Result.Fail<TaskDto>("This task is already finished.");
+
         switch (request.Status.ToLower())
         {
             case "completed": task.Complete(request.Output); break;
             case "failed":    task.Fail(request.Output);    break;
-            default: return Result.Fail<TaskDto>("Status must be 'completed' or 'failed'.");
+            case "cancelled": task.Cancel(request.Output);  break;
+            default: return Result.Fail<TaskDto>("Status must be 'completed', 'failed' or 'cancelled'.");
         }
 
         if (task.Action == "assign" && task.Payload is not null)
         {
             if (task.Status == Domain.Enums.TaskStatus.Completed)
                 await PersistAssignmentAsync(task, ct);
-            else if (task.Status == Domain.Enums.TaskStatus.Failed)
+            else
                 await RevertAssignmentAsync(task, ct);
         }
 
@@ -37,7 +42,7 @@ public class UpdateTaskStatusCommandHandler(
         {
             if (task.Status == Domain.Enums.TaskStatus.Completed)
                 await PersistUnassignAsync(task, ct);
-            else if (task.Status == Domain.Enums.TaskStatus.Failed)
+            else
                 await RevertUnassignAsync(task, ct);
         }
 
@@ -161,13 +166,23 @@ public class UpdateTaskStatusCommandHandler(
         }
     }
 
-    private sealed class CanvasData
+    /// <summary>
+    /// The frontend owns the plan format. These classes only read what assignments need;
+    /// everything else must survive the rewrite, so unknown fields are carried along.
+    /// </summary>
+    private abstract class PlanNode
+    {
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? Other { get; set; }
+    }
+
+    private sealed class CanvasData : PlanNode
     {
         public List<RoomData>? Rooms { get; set; }
         public List<DecorationData>? Decorations { get; set; }
     }
 
-    private sealed class DecorationData
+    private sealed class DecorationData : PlanNode
     {
         public string? Id { get; set; }
         public string? Type { get; set; }
@@ -180,7 +195,7 @@ public class UpdateTaskStatusCommandHandler(
         public string? Label { get; set; }
     }
 
-    private sealed class RoomData
+    private sealed class RoomData : PlanNode
     {
         public string? Id { get; set; }
         public string? Name { get; set; }
@@ -193,7 +208,7 @@ public class UpdateTaskStatusCommandHandler(
         public List<SlotData>? Slots { get; set; }
     }
 
-    private sealed class SlotData
+    private sealed class SlotData : PlanNode
     {
         public string? Id { get; set; }
         public double X { get; set; }

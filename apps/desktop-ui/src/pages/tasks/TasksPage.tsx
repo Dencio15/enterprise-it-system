@@ -1,10 +1,12 @@
+import { LoadingState, ErrorState, EmptyState } from '@/components/PageState';
 import { useState } from 'react';
 import { CheckCircle, XCircle, Clock, RefreshCw, ClipboardList, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTasks } from '@/features/tasks/useTasks';
 import { TaskDetailDialog } from '@/features/tasks/TaskDetailDialog';
-import type { TaskDto } from '@enterprise-it/shared';
+import type { TaskDto, TaskStatus } from '@enterprise-it/shared';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
@@ -12,7 +14,10 @@ const PAGE_SIZE = 10;
 
 export function TasksPage() {
   const [page, setPage] = useState(1);
-  const { data, isLoading, isError, refetch, isFetching } = useTasks(page, PAGE_SIZE);
+  const [status, setStatus] = useState<TaskStatus | ''>('');
+  const [search, setSearch] = useState('');
+  const filtered = !!status || !!search.trim();
+  const { data, isLoading, isLoadingError: isError, error, refetch, isFetching } = useTasks(page, PAGE_SIZE, status, search.trim());
   const [selected, setSelected] = useState<TaskDto | null>(null);
 
   const tasks = data?.items ?? [];
@@ -24,7 +29,7 @@ export function TasksPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-lg font-semibold text-foreground">Tasks</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{total} task{total !== 1 ? 's' : ''} total</p>
+          <p className="text-sm text-muted-foreground mt-0.5">{isLoading || isError ? '\u00A0' : <>{total} task{total !== 1 ? 's' : ''} total</>}</p>
         </div>
         <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
           <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} />
@@ -32,28 +37,18 @@ export function TasksPage() {
         </Button>
       </div>
 
-      {isLoading && (
-        <div className="flex items-center justify-center py-20 text-muted-foreground">
-          <RefreshCw size={18} className="animate-spin mr-2" />
-          Loading tasks…
+      <div className="flex flex-wrap items-center gap-3">
+        <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search PC, action or user…" aria-label="Search tasks" className="max-w-xs text-xs" />
+        <div role="group" aria-label="Filter by status" className="flex gap-1">
+          {(['', 'Pending', 'Completed', 'Failed', 'Cancelled'] as const).map((s) => (
+            <Button key={s} size="sm" variant={s === status ? 'secondary' : 'ghost'} aria-pressed={s === status} onClick={() => { setStatus(s); setPage(1); }}>{s || 'All'}</Button>
+          ))}
         </div>
-      )}
+      </div>
 
-      {isError && (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
-          <p className="text-sm">Failed to load tasks.</p>
-          <button onClick={() => refetch()} className="text-xs text-blue-400 hover:text-blue-300 underline">
-            Try again
-          </button>
-        </div>
-      )}
-
-      {!isLoading && !isError && tasks.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
-          <ClipboardList size={32} className="text-muted-foreground/40" />
-          <p className="text-sm">No tasks yet.</p>
-        </div>
-      )}
+      {isLoading && <LoadingState what="tasks" />}
+      {isError && tasks.length === 0 && <ErrorState what="tasks" error={error} onRetry={refetch} />}
+      {!isLoading && !isError && tasks.length === 0 && <EmptyState icon={ClipboardList}>{filtered ? 'No tasks match.' : 'No tasks yet.'}</EmptyState>}
 
       {tasks.length > 0 && (
         <>
@@ -64,13 +59,15 @@ export function TasksPage() {
                   <TableHead className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Status</TableHead>
                   <TableHead className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Action</TableHead>
                   <TableHead className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Machine</TableHead>
+                  <TableHead className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Asked by</TableHead>
                   <TableHead className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Created</TableHead>
                   <TableHead className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Notes</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {tasks.map((t) => (
-                  <TableRow key={t.id} onClick={() => setSelected(t)} className="cursor-pointer">
+                  <TableRow key={t.id} onClick={() => setSelected(t)} tabIndex={0} aria-label={`Open ${t.action} task`}
+                    onKeyDown={(e) => { if (e.key === 'Enter') setSelected(t); }} className="cursor-pointer outline-none focus-visible:bg-muted">
                     <TableCell className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <StatusIcon status={t.status} />
@@ -81,6 +78,7 @@ export function TasksPage() {
                     <TableCell className="px-4 py-3 text-muted-foreground font-mono text-xs">
                       {t.machineHostname ?? t.machineId.slice(0, 8)}
                     </TableCell>
+                    <TableCell className="px-4 py-3 text-xs text-muted-foreground">{t.createdByName ?? '—'}</TableCell>
                     <TableCell className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
                       {new Date(t.createdAt).toLocaleString()}
                     </TableCell>
@@ -103,6 +101,7 @@ export function TasksPage() {
                 variant="ghost"
                 size="icon"
                 className="h-7 w-7"
+                aria-label="Previous page"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page === 1 || isFetching}
               >
@@ -125,6 +124,8 @@ export function TasksPage() {
                       variant="ghost"
                       size="icon"
                       className={cn('h-7 w-7', p === page && 'bg-blue-600 text-white hover:bg-blue-500')}
+                      aria-label={`Page ${p}`}
+                      aria-current={p === page ? 'page' : undefined}
                       onClick={() => setPage(p as number)}
                       disabled={isFetching}
                     >
@@ -137,6 +138,7 @@ export function TasksPage() {
                 variant="ghost"
                 size="icon"
                 className="h-7 w-7"
+                aria-label="Next page"
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 disabled={page === totalPages || isFetching}
               >
@@ -160,6 +162,7 @@ export function TasksPage() {
 function StatusIcon({ status }: { status: string }) {
   if (status === 'Completed') return <CheckCircle size={14} className="text-emerald-400 shrink-0" />;
   if (status === 'Failed')    return <XCircle     size={14} className="text-red-400 shrink-0" />;
+  if (status === 'Cancelled') return <XCircle     size={14} className="text-muted-foreground shrink-0" />;
   return <Clock size={14} className="text-amber-400 shrink-0" />;
 }
 

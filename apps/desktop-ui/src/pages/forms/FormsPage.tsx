@@ -1,3 +1,5 @@
+import { LoadingState, ErrorState, EmptyState } from '@/components/PageState';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useState, useMemo, useEffect } from 'react';
 import {
   FileCheck, Plus, Pencil, Trash2, RefreshCw, Send,
@@ -19,8 +21,9 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+  Dialog, DialogContent, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
+import { usePermissions } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -55,7 +58,7 @@ const ALL_STATUSES: Array<FormStatus | 'All'> = ['All', 'Draft', 'PendingApprova
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function FormsPage() {
-  const { data: forms, isLoading, isError, refetch, isFetching } = useForms();
+  const { data: forms, isLoading, isLoadingError: isError, error, refetch, isFetching } = useForms();
   const { data: employees = [] } = useEmployees();
   const create  = useCreateForm();
   const update  = useUpdateForm();
@@ -64,6 +67,7 @@ export function FormsPage() {
   const reject  = useRejectForm();
   const remove  = useDeleteForm();
   const pdfMut  = useFormPdf();
+  const { isAdmin, canEdit } = usePermissions();
 
   // Composer state
   const [composing, setComposing] = useState<'new' | FormDto | null>(null);
@@ -129,22 +133,11 @@ export function FormsPage() {
 
   async function handleAction() {
     if (!actionModal) return;
-    try {
-      if (actionModal.type === 'approve') {
-        await approve.mutateAsync({ id: actionModal.form.id, note: actionNote || null });
-        toast.success('Form approved');
-      } else if (actionModal.type === 'reject') {
-        await reject.mutateAsync({ id: actionModal.form.id, note: actionNote || null });
-        toast.success('Form rejected');
-      } else {
-        await remove.mutateAsync(actionModal.form.id);
-        toast.success('Draft deleted');
-      }
-      setActionModal(null);
-      setActionNote('');
-    } catch (e: unknown) {
-      toast.error(e instanceof Error ? tryExtractError(e.message) : 'Action failed.');
-    }
+    const { type, form } = actionModal;
+    if (type === 'approve') await approve.mutateAsync({ id: form.id, note: actionNote || null });
+    else if (type === 'reject') await reject.mutateAsync({ id: form.id, note: actionNote || null });
+    else await remove.mutateAsync(form.id);
+    toast.success({ approve: 'Form approved', reject: 'Form rejected', delete: 'Draft deleted' }[type]);
   }
 
   async function handleViewPdf(form: FormDto) {
@@ -156,7 +149,6 @@ export function FormsPage() {
     }
   }
 
-  const actionBusy = approve.isPending || reject.isPending || remove.isPending;
 
   // ── Composer view ──────────────────────────────────────────────────────────
   if (composing !== null) {
@@ -180,17 +172,17 @@ export function FormsPage() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-lg font-semibold text-foreground">Forms &amp; Approvals</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{filtered.length} / {forms?.length ?? 0} forms</p>
+          <p className="text-sm text-muted-foreground mt-0.5">{isLoading || isError ? '\u00A0' : <>{filtered.length} / {forms?.length ?? 0} forms</>}</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}
             className="flex items-center gap-2 text-xs">
             <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} /> Refresh
           </Button>
-          <Button size="sm" onClick={() => setComposing('new')}
+          {canEdit && <Button size="sm" onClick={() => setComposing('new')}
             className="flex items-center gap-2 text-xs bg-blue-600 hover:bg-blue-500 text-white">
             <Plus size={13} /> New Form
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -212,28 +204,14 @@ export function FormsPage() {
       </Tabs>
 
       {/* Loading / error / empty */}
-      {isLoading && (
-        <div className="flex items-center justify-center py-20 text-muted-foreground">
-          <RefreshCw size={18} className="animate-spin mr-2" /> Loading…
-        </div>
-      )}
-      {isError && (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
-          <FileCheck size={32} className="text-muted-foreground/40" />
-          <p className="text-sm">Failed to load forms.</p>
-        </div>
-      )}
+      {isLoading && <LoadingState what="forms" />}
+      {isError && <ErrorState what="forms" error={error} onRetry={refetch} />}
       {!isLoading && !isError && (forms?.length ?? 0) === 0 && (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
-          <FileCheck size={32} className="text-muted-foreground/40" />
-          <p className="text-sm">No forms yet.</p>
-          <button onClick={() => setComposing('new')} className="text-xs text-blue-400 hover:text-blue-300 underline">
-            Create the first one
-          </button>
-        </div>
+        <EmptyState icon={FileCheck} action={canEdit && <Button size="sm" variant="outline" onClick={() => setComposing('new')}><Plus size={13} /> Create the first one</Button>}>
+          No forms yet.
+        </EmptyState>
       )}
 
-      {/* Table */}
       {!isLoading && !isError && (forms?.length ?? 0) > 0 && (
         <div className="bg-card rounded-xl overflow-hidden ring-1 ring-foreground/10">
           <Table>
@@ -292,7 +270,7 @@ export function FormsPage() {
                           className="hover:text-blue-400 hover:bg-blue-500/10"
                         />
                       )}
-                      {form.status === 'Draft' && (
+                      {canEdit && form.status === 'Draft' && (
                         <>
                           <ActionBtn icon={<Pencil size={13} />} title="Edit" onClick={() => setComposing(form)} />
                           <ActionBtn
@@ -309,7 +287,7 @@ export function FormsPage() {
                           />
                         </>
                       )}
-                      {form.status === 'PendingApproval' && (
+                      {isAdmin && form.status === 'PendingApproval' && (
                         <>
                           <ActionBtn
                             icon={<CheckCircle2 size={13} />}
@@ -334,62 +312,19 @@ export function FormsPage() {
         </div>
       )}
 
-      {/* Approve / Reject / Delete modal */}
-      <Dialog open={!!actionModal} onOpenChange={(open) => { if (!open) { setActionModal(null); setActionNote(''); } }}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {actionModal?.type === 'approve' ? 'Approve Form' :
-               actionModal?.type === 'reject'  ? 'Reject Form'  : 'Delete Form'}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3 py-2">
-            {actionModal?.type === 'delete' ? (
-              <p className="text-sm text-muted-foreground">
-                Delete <span className="font-semibold text-foreground">"{actionModal.form.title}"</span>? This cannot be undone.
-              </p>
-            ) : (
-              <>
-                <p className="text-sm text-muted-foreground">
-                  {actionModal?.type === 'approve' ? 'Approve' : 'Reject'}{' '}
-                  <span className="font-semibold text-foreground">"{actionModal?.form.title}"</span>?
-                </p>
-                <div>
-                  <label className="block text-xs text-muted-foreground mb-1">Note (optional)</label>
-                  <Textarea
-                    className="resize-none"
-                    rows={3}
-                    value={actionNote}
-                    onChange={(e) => setActionNote(e.target.value)}
-                    placeholder="Add a note for the requester…"
-                  />
-                </div>
-              </>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" size="sm" onClick={() => { setActionModal(null); setActionNote(''); }}>
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              onClick={handleAction}
-              disabled={actionBusy}
-              className={actionModal?.type === 'approve'
-                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                : 'bg-red-600 hover:bg-red-500 text-white'}
-            >
-              {actionBusy
-                ? 'Processing…'
-                : actionModal?.type === 'approve'
-                  ? 'Approve'
-                  : actionModal?.type === 'reject'
-                    ? 'Reject'
-                    : 'Delete'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={!!actionModal} onClose={() => { setActionModal(null); setActionNote(''); }} onConfirm={handleAction} safe={actionModal?.type === 'approve'}
+        action={actionModal ? { approve: 'Approve', reject: 'Reject', delete: 'Delete' }[actionModal.type] : ''}
+        title={`${actionModal ? { approve: 'Approve', reject: 'Reject', delete: 'Delete' }[actionModal.type] : ''} "${actionModal?.form.title}"?`}
+      >
+        {actionModal?.type === 'delete' ? 'This cannot be undone.' : (
+          <>
+            {actionModal?.type === 'approve' ? 'The employee is told by email if your Gmail is set up.' : 'The form is closed. A new one is needed to ask again.'}
+            <label htmlFor="forms-note-optional" className="block mt-3 mb-1 text-xs">Note (optional)</label>
+            <Textarea id="forms-note-optional" className="resize-none text-foreground" rows={3} value={actionNote} onChange={(e) => setActionNote(e.target.value)} placeholder="Add a note for the requester…" />
+          </>
+        )}
+      </ConfirmDialog>
 
       {/* PDF Viewer Dialog */}
       <Dialog open={!!pdfUrl} onOpenChange={(open) => {

@@ -1,4 +1,4 @@
-export type TaskStatus = 'Pending' | 'Running' | 'Completed' | 'Failed';
+export type TaskStatus = 'Pending' | 'Running' | 'Completed' | 'Failed' | 'Cancelled';
 
 export interface PagedTasksDto {
   items: TaskDto[];
@@ -15,4 +15,5 @@ export interface TaskDto {
   output: string | null;
   createdAt: string;
   updatedAt: string;
+  createdByName: string | null;
 }

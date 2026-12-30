@@ -1,3 +1,4 @@
+using System.Net;
 using EnterpriseIT.Application.Interfaces;
 using FluentResults;
 using MediatR;
@@ -7,9 +8,10 @@ namespace EnterpriseIT.Application.Features.Forms.EmailAction;
 public class EmailActionCommandHandler(
     IFormActionTokenRepository tokenRepo,
     IFormRepository formRepo,
-    IUserRepository userRepo,
     IUserSettingsRepository settingsRepo,
     IEmailService emailService,
+    ISecretProtector protector,
+    FormApprovalOptions options,
     IAuditService audit)
     : IRequestHandler<EmailActionCommand, Result<string>>
 {
@@ -25,14 +27,10 @@ public class EmailActionCommandHandler(
         if (form.Status != "PendingApproval")
             return Result.Fail<string>($"This form is already in '{form.Status}' status and cannot be changed via this link.");
 
-        // Resolve approver name from submitter's linked employee
-        string? approvedByName = null;
-        if (token.SubmitterUserId.HasValue)
-        {
-            var submitter = await userRepo.GetByIdWithEmployeeAsync(token.SubmitterUserId.Value, ct);
-            if (submitter?.Employee?.Name is { } fullName)
-                approvedByName = ExtractLastName(fullName);
-        }
+        if (!request.Confirm)
+            return Result.Ok($"{(token.Action == "approve" ? "Approve" : "Deny")} the form \"{form.Title}\"?");
+
+        var approvedByName = string.IsNullOrWhiteSpace(options.ApproverName) ? null : options.ApproverName;
 
         token.MarkUsed();
 
@@ -41,7 +39,7 @@ public class EmailActionCommandHandler(
             form.Approve(note: null, approvedByName: approvedByName);
             await formRepo.SaveChangesAsync(ct);
             await tokenRepo.SaveChangesAsync(ct);
-            await audit.LogAsync("Form", "ApprovedViaEmail", form.Id, token.SubmitterUserId, $"approvedBy={approvedByName}", ct);
+            await audit.LogAsync("Form.ApprovedViaEmail", "Form", form.Id, token.SubmitterUserId, $"approvedBy={approvedByName}", ct);
 
             // Notify the employee in the To field
             await TrySendApprovalEmailToEmployee(form, approvedByName, token.SubmitterUserId, ct);
@@ -53,7 +51,7 @@ public class EmailActionCommandHandler(
             form.Reject(note: "Denied via email.");
             await formRepo.SaveChangesAsync(ct);
             await tokenRepo.SaveChangesAsync(ct);
-            await audit.LogAsync("Form", "DeniedViaEmail", form.Id, token.SubmitterUserId, "", ct);
+            await audit.LogAsync("Form.DeniedViaEmail", "Form", form.Id, token.SubmitterUserId, "", ct);
             return Result.Ok($"Form \"{form.Title}\" has been denied.");
         }
     }
@@ -65,34 +63,36 @@ public class EmailActionCommandHandler(
         if (!submitterUserId.HasValue) return;
 
         var settings = await settingsRepo.GetByUserIdAsync(submitterUserId.Value, ct);
-        if (settings?.GmailSender is null || settings.GmailAppPass is null) return;
+        var appPassword = protector.Reveal(settings?.GmailAppPass);
+        if (settings?.GmailSender is null || appPassword is null) return;
 
         var sigLine = approvedByName is not null
-            ? $"<p style='font-family:Georgia,serif;font-style:italic;font-size:16px;margin-top:24px;'>{approvedByName}</p>"
+            ? $"<p style='font-family:Georgia,serif;font-style:italic;font-size:16px;margin-top:24px;'>{WebUtility.HtmlEncode(approvedByName)}</p>"
             : "";
 
         var html = $"""
             <!DOCTYPE html><html><body style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;">
             <h2 style="color:#16a34a;">Form Approved</h2>
             <p>Your form request has been <strong>approved</strong>.</p>
-            <p><strong>Form:</strong> {form.Title}<br><strong>Type:</strong> {form.Type.Replace("_", " ")}</p>
+            <p><strong>Form:</strong> {WebUtility.HtmlEncode(form.Title)}<br><strong>Type:</strong> {form.Type.Replace("_", " ")}</p>
             {sigLine}
             <p style="color:#64748b;font-size:12px;margin-top:24px;">Enterprise IT System</p>
             </body></html>
             """;
 
-        await emailService.SendAsync(
-            fromEmail: settings.GmailSender,
-            appPassword: settings.GmailAppPass,
-            toEmail: form.Employee.Email,
-            subject: $"[Approved] {form.Title}",
-            htmlBody: html,
-            ct: ct);
-    }
-
-    private static string ExtractLastName(string fullName)
-    {
-        var parts = fullName.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length > 0 ? parts[^1] : fullName;
+        try
+        {
+            await emailService.SendAsync(
+                fromEmail: settings.GmailSender,
+                appPassword: appPassword,
+                toEmail: form.Employee.Email,
+                subject: $"[Approved] {form.Title}",
+                htmlBody: html,
+                ct: ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await audit.LogAsync("Form.NotifyFailed", "Form", form.Id, submitterUserId, "approval email to employee not sent", ct);
+        }
     }
 }

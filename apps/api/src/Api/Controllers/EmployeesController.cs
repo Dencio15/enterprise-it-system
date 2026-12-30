@@ -1,3 +1,4 @@
+using EnterpriseIT.Domain.Entities;
 using EnterpriseIT.Application.Features.Employees.Create;
 using EnterpriseIT.Application.Features.Employees.Delete;
 using EnterpriseIT.Application.Features.Employees.GetAll;
@@ -19,6 +20,7 @@ public class EmployeesController(ISender sender) : ControllerBase
         return Ok(result.Value);
     }
 
+    [Authorize(Roles = Roles.Editors)]
     [HttpPost("/api/employees")]
     public async Task<IActionResult> Create([FromBody] CreateEmployeeCommand command, CancellationToken ct)
     {
@@ -28,6 +30,7 @@ public class EmployeesController(ISender sender) : ControllerBase
         return Created($"/api/employees/{result.Value.Id}", result.Value);
     }
 
+    [Authorize(Roles = Roles.Editors)]
     [HttpPut("/api/employees/{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateEmployeeBody body, CancellationToken ct)
     {
@@ -43,6 +46,7 @@ public class EmployeesController(ISender sender) : ControllerBase
         return Ok(result.Value);
     }
 
+    [Authorize(Roles = Roles.Editors)]
     [HttpDelete("/api/employees/{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {

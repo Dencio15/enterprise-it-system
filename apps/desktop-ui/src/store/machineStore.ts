@@ -22,7 +22,8 @@ export const useMachineStore = create<MachineState>()((set, get) => ({
     set((s) => ({ liveStatus: { ...s.liveStatus, [machineId]: status } })),
   setMachineMetrics: (machineId, metrics) =>
     set((s) => ({ liveMetrics: { ...s.liveMetrics, [machineId]: metrics } })),
-  setHubConnection: (conn) => set({ hubConnection: conn }),
+  // Status and numbers from before a lost connection may be wrong by now
+  setHubConnection: (conn) => set(conn ? { hubConnection: conn } : { hubConnection: null, liveStatus: {}, liveMetrics: {} }),
   subscribeToMachine: (machineId) => {
     const conn = get().hubConnection;
     if (conn?.state === HubConnectionState.Connected) {

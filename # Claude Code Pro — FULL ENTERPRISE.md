@@ -330,7 +330,6 @@ Dragging a machine ALWAYS creates a task
 ## Pessimistic UI
 
 * shutdown
-* remote desktop
 * deletions
 
 ## Skeleton Loading
@@ -430,21 +429,6 @@ Dragging a machine ALWAYS creates a task
 
 ---
 
-# 16. RDP / REMOTE DESKTOP
-
-## Mode
-
-* backend-controlled session
-* secure token-based access
-
-## Security
-
-* time-limited session tokens
-* admin-only access
-* full audit trail
-
----
-
 # 17. DEVELOPMENT PHASES
 
 ## Phase 1 (MVP)
@@ -465,7 +449,6 @@ Dragging a machine ALWAYS creates a task
 
 ## Phase 4
 
-* RDP
 * inventory system
 * audit system
 

@@ -11,11 +11,17 @@ import { MachineDetailPage } from '@/pages/machines/MachineDetailPage';
 import { UsersPage } from '@/pages/users/UsersPage';
 import { FormsPage } from '@/pages/forms/FormsPage';
 import { UserSettingsPage } from '@/pages/settings/UserSettingsPage';
+import { AuditPage } from '@/pages/audit/AuditPage';
+import { usePermissions } from '@/lib/permissions';
 import { ProfilePage } from '@/pages/profile/ProfilePage';
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   return isAuthenticated ? children : <Navigate to="/login" replace />;
+}
+
+function RequireAdmin({ children }: { children: JSX.Element }) {
+  return usePermissions().isAdmin ? children : <Navigate to="/dashboard" replace />;
 }
 
 export function AppRouter() {
@@ -37,7 +43,8 @@ export function AppRouter() {
         <Route path="employees" element={<EmployeesPage />} />
         <Route path="inventory" element={<InventoryPage />} />
         <Route path="tasks" element={<TasksPage />} />
-        <Route path="users"     element={<UsersPage />} />
+        <Route path="users"     element={<RequireAdmin><UsersPage /></RequireAdmin>} />
+        <Route path="audit"     element={<RequireAdmin><AuditPage /></RequireAdmin>} />
         <Route path="forms"    element={<FormsPage />} />
         <Route path="settings" element={<UserSettingsPage />} />
         <Route path="profile" element={<ProfilePage />} />

@@ -444,7 +444,6 @@ namespace EnterpriseIT.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasDefaultValue("Offline");
@@ -468,6 +467,9 @@ namespace EnterpriseIT.Infrastructure.Persistence.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
                     b.Property<short?>("CpuPct")
+                        .HasColumnType("smallint");
+
+                    b.Property<short?>("DiskFreePct")
                         .HasColumnType("smallint");
 
                     b.Property<short?>("DiskGb")
@@ -561,6 +563,11 @@ namespace EnterpriseIT.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Username")
                         .IsRequired()

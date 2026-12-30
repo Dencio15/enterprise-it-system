@@ -12,7 +12,7 @@ public class GetUsersQueryHandler(IUserRepository repo)
     {
         var users = await repo.GetAllAsync(ct);
         var dtos = users
-            .Select(u => new UserDto(u.Id, u.Username, u.Email, u.IsActive, u.EmployeeId, u.Employee?.Name, u.CreatedAt))
+            .Select(u => u.ToDto())
             .ToList();
         return Result.Ok<IReadOnlyList<UserDto>>(dtos);
     }

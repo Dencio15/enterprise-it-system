@@ -187,6 +187,7 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+ "windows",
  "windows-service",
 ]
 

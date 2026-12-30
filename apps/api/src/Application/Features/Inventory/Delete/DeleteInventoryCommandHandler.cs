@@ -15,7 +15,7 @@ public class DeleteInventoryCommandHandler(IInventoryRepository repo, IAuditServ
 
         await repo.DeleteAsync(item, ct);
         await repo.SaveChangesAsync(ct);
-        await audit.LogAsync("Inventory", "Deleted", item.Id, null, $"name={item.Name}", ct);
+        await audit.LogAsync("Inventory.Deleted", "Inventory", item.Id, null, $"name={item.Name}", ct);
 
         return Result.Ok();
     }

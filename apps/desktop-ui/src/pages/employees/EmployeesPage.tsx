@@ -1,3 +1,5 @@
+import { LoadingState, ErrorState, EmptyState } from '@/components/PageState';
+import { ConfirmDialog, useDiscardGuard } from '@/components/ConfirmDialog';
 import { useState, useMemo } from 'react';
 import { Users, Plus, Pencil, Trash2, RefreshCw, Search, ChevronUp, ChevronDown, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
@@ -16,7 +18,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { CsvTools } from '@/components/csv/CsvTools';
+import { usePermissions } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
+
+const CSV_COLUMNS = ['firstName', 'lastName', 'email', 'position', 'department', 'role', 'status', 'hireDate', 'notes'];
 
 // ─── Wizard state ─────────────────────────────────────────────────────────────
 
@@ -73,10 +79,11 @@ type SortCol = 'name' | 'department' | 'email' | 'status';
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function EmployeesPage() {
-  const { data: employees, isLoading, isError, refetch, isFetching } = useEmployees();
+  const { data: employees, isLoading, isLoadingError: isError, error, refetch, isFetching } = useEmployees();
   const create = useCreateEmployee();
   const update = useUpdateEmployee();
   const remove = useDeleteEmployee();
+  const { isAdmin, canEdit } = usePermissions();
 
   const [wizardOpen, setWizardOpen]     = useState(false);
   const [editing, setEditing]           = useState<Employee | null>(null);
@@ -164,6 +171,7 @@ export function EmployeesPage() {
       status: form.status || null,
       position: form.position.trim() || null,
       department: form.department.trim() || null,
+      // The server ignores pay from anyone but an admin
       salaryType: form.salaryType || null,
       salaryRate: form.salaryRate ? parseFloat(form.salaryRate) : null,
       commissionRate: form.commissionRate ? parseFloat(form.commissionRate) : null,
@@ -181,22 +189,19 @@ export function EmployeesPage() {
         toast.success(`Employee "${form.firstName} ${form.lastName}" added`);
       }
       closeWizard();
-    } catch {
-      setStepError('Save failed. Please try again.');
+    } catch (e) {
+      setStepError(e instanceof Error ? e.message : 'Save failed. Please try again.');
     }
   }
 
   async function handleDelete() {
     if (!deleteTarget) return;
-    try {
-      await remove.mutateAsync(deleteTarget.id);
-      toast.success(`Employee "${deleteTarget.name}" removed`);
-    } catch {
-      toast.error('Failed to delete employee.');
-    } finally {
-      setDeleteTarget(null);
-    }
+    await remove.mutateAsync(deleteTarget.id);
+    toast.success(`Employee "${deleteTarget.name}" deleted`);
   }
+
+  const { requestClose, discardDialog } = useDiscardGuard(
+    () => JSON.stringify(form) !== JSON.stringify(editing ? employeeToWizard(editing) : emptyWizard), closeWizard);
 
   const busy = create.isPending || update.isPending;
 
@@ -206,15 +211,22 @@ export function EmployeesPage() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-lg font-semibold text-foreground">Employees</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{filtered.length} / {employees?.length ?? 0} records</p>
+          <p className="text-sm text-muted-foreground mt-0.5">{isLoading || isError ? '\u00A0' : <>{filtered.length} / {employees?.length ?? 0} records</>}</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
             <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} /> Refresh
           </Button>
-          <Button size="sm" className="bg-blue-600 hover:bg-blue-500 text-white" onClick={openCreate}>
+          <CsvTools
+            name="employees" columns={CSV_COLUMNS} rows={filtered as unknown as Record<string, unknown>[]}
+            importRow={canEdit ? (r) => create.mutateAsync({
+              firstName: r.firstName, lastName: r.lastName, email: r.email, position: r.position || null, department: r.department || null,
+              role: r.role || null, status: r.status || null, hireDate: r.hireDate || null, notes: r.notes || null,
+            }) : undefined}
+          />
+          {canEdit && <Button size="sm" className="bg-blue-600 hover:bg-blue-500 text-white" onClick={openCreate}>
             <Plus size={13} /> Add Employee
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -225,34 +237,18 @@ export function EmployeesPage() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search employees…"
+            placeholder="Search employees…" aria-label="Search employees"
             className="pl-8 text-xs"
           />
         </div>
       )}
 
-      {/* Loading */}
-      {isLoading && (
-        <div className="flex items-center justify-center py-20 text-muted-foreground">
-          <RefreshCw size={18} className="animate-spin mr-2" /> Loading…
-        </div>
-      )}
-
-      {/* Error */}
-      {isError && (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
-          <Users size={32} className="text-muted" />
-          <p className="text-sm">Failed to load employees.</p>
-        </div>
-      )}
-
-      {/* Empty state */}
+      {isLoading && <LoadingState what="employees" />}
+      {isError && <ErrorState what="employees" error={error} onRetry={refetch} />}
       {!isLoading && !isError && (employees?.length ?? 0) === 0 && (
-        <div className="flex flex-col items-center justify-center py-20 gap-2 text-muted-foreground">
-          <Users size={32} className="text-muted-foreground/30" />
-          <p className="text-sm">No employees yet.</p>
-          <button onClick={openCreate} className="text-xs text-blue-400 hover:text-blue-300 underline">Add the first one</button>
-        </div>
+        <EmptyState icon={Users} action={canEdit && <Button size="sm" variant="outline" onClick={openCreate}><Plus size={13} /> Add the first one</Button>}>
+          No employees yet.
+        </EmptyState>
       )}
 
       {/* Table */}
@@ -287,11 +283,12 @@ export function EmployeesPage() {
                     <StatusBadge status={e.status} isActive={e.isActive} />
                   </TableCell>
                   <TableCell className="px-4 py-3 text-right">
-                    <div className="flex items-center justify-end gap-2">
+                    {canEdit && <div className="flex items-center justify-end gap-2">
                       <Button
                         variant="ghost"
                         size="icon"
                         className="h-7 w-7 text-muted-foreground hover:text-blue-400 hover:bg-blue-900/20"
+                        aria-label={`Edit ${e.name}`}
                         onClick={() => openEdit(e)}
                       >
                         <Pencil size={13} />
@@ -300,11 +297,12 @@ export function EmployeesPage() {
                         variant="ghost"
                         size="icon"
                         className="h-7 w-7 text-muted-foreground hover:text-red-400 hover:bg-red-900/20"
+                        aria-label={`Delete ${e.name}`}
                         onClick={() => setDeleteTarget(e)}
                       >
                         <Trash2 size={13} />
                       </Button>
-                    </div>
+                    </div>}
                   </TableCell>
                 </TableRow>
               ))}
@@ -314,7 +312,7 @@ export function EmployeesPage() {
       )}
 
       {/* Wizard modal */}
-      <Dialog open={wizardOpen} onOpenChange={(open) => { if (!open) closeWizard(); }}>
+      <Dialog open={wizardOpen} onOpenChange={(open) => { if (!open && !busy) requestClose(); }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>{editing ? 'Edit Employee' : 'Add Employee'}</DialogTitle>
@@ -341,22 +339,22 @@ export function EmployeesPage() {
               <>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <Label className="text-xs mb-1">First Name *</Label>
-                    <Input autoFocus value={form.firstName} onChange={(e) => set({ firstName: e.target.value })} placeholder="First" className="text-xs" />
+                    <Label htmlFor="employees-first-name" className="text-xs mb-1">First Name *</Label>
+                    <Input id="employees-first-name" autoFocus value={form.firstName} onChange={(e) => set({ firstName: e.target.value })} placeholder="First" className="text-xs" />
                   </div>
                   <div>
-                    <Label className="text-xs mb-1">Last Name *</Label>
-                    <Input value={form.lastName} onChange={(e) => set({ lastName: e.target.value })} placeholder="Last" className="text-xs" />
+                    <Label htmlFor="employees-last-name" className="text-xs mb-1">Last Name *</Label>
+                    <Input id="employees-last-name" value={form.lastName} onChange={(e) => set({ lastName: e.target.value })} placeholder="Last" className="text-xs" />
                   </div>
                 </div>
                 <div>
-                  <Label className="text-xs mb-1">Email *</Label>
-                  <Input type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} placeholder="user@company.com" className="text-xs" />
+                  <Label htmlFor="employees-email" className="text-xs mb-1">Email *</Label>
+                  <Input id="employees-email" type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} placeholder="user@company.com" className="text-xs" />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <Label className="text-xs mb-1">Role</Label>
-                    <select
+                    <Label htmlFor="employees-role" className="text-xs mb-1">Role</Label>
+                    <select id="employees-role"
                       value={form.role}
                       onChange={(e) => set({ role: e.target.value })}
                       className="w-full h-8 rounded-md border border-input bg-transparent px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -368,8 +366,8 @@ export function EmployeesPage() {
                     </select>
                   </div>
                   <div>
-                    <Label className="text-xs mb-1">Status</Label>
-                    <select
+                    <Label htmlFor="employees-status" className="text-xs mb-1">Status</Label>
+                    <select id="employees-status"
                       value={form.status}
                       onChange={(e) => set({ status: e.target.value })}
                       className="w-full h-8 rounded-md border border-input bg-transparent px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -387,17 +385,18 @@ export function EmployeesPage() {
               <>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <Label className="text-xs mb-1">Position</Label>
-                    <Input value={form.position} onChange={(e) => set({ position: e.target.value })} placeholder="e.g. Senior Engineer" className="text-xs" />
+                    <Label htmlFor="employees-position" className="text-xs mb-1">Position</Label>
+                    <Input id="employees-position" value={form.position} onChange={(e) => set({ position: e.target.value })} placeholder="e.g. Senior Engineer" className="text-xs" />
                   </div>
                   <div>
-                    <Label className="text-xs mb-1">Department</Label>
-                    <Input value={form.department} onChange={(e) => set({ department: e.target.value })} placeholder="e.g. IT" className="text-xs" />
+                    <Label htmlFor="employees-department" className="text-xs mb-1">Department</Label>
+                    <Input id="employees-department" value={form.department} onChange={(e) => set({ department: e.target.value })} placeholder="e.g. IT" className="text-xs" />
                   </div>
                 </div>
+                {isAdmin ? <>
                 <div>
-                  <Label className="text-xs mb-1">Salary Type</Label>
-                  <select
+                  <Label htmlFor="employees-salary-type" className="text-xs mb-1">Salary Type</Label>
+                  <select id="employees-salary-type"
                     value={form.salaryType}
                     onChange={(e) => set({ salaryType: e.target.value })}
                     className="w-full h-8 rounded-md border border-input bg-transparent px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -413,14 +412,15 @@ export function EmployeesPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <Label className="text-xs mb-1">Salary Rate</Label>
-                    <Input type="number" min="0" step="0.01" value={form.salaryRate} onChange={(e) => set({ salaryRate: e.target.value })} placeholder="0.00" className="text-xs" />
+                    <Label htmlFor="employees-salary-rate" className="text-xs mb-1">Salary Rate</Label>
+                    <Input id="employees-salary-rate" type="number" min="0" step="0.01" value={form.salaryRate} onChange={(e) => set({ salaryRate: e.target.value })} placeholder="0.00" className="text-xs" />
                   </div>
                   <div>
-                    <Label className="text-xs mb-1">Commission Rate (%)</Label>
-                    <Input type="number" min="0" max="100" step="0.01" value={form.commissionRate} onChange={(e) => set({ commissionRate: e.target.value })} placeholder="0.00" className="text-xs" />
+                    <Label htmlFor="employees-commission-rate" className="text-xs mb-1">Commission Rate (%)</Label>
+                    <Input id="employees-commission-rate" type="number" min="0" max="100" step="0.01" value={form.commissionRate} onChange={(e) => set({ commissionRate: e.target.value })} placeholder="0.00" className="text-xs" />
                   </div>
                 </div>
+                </> : <p className="text-xs text-muted-foreground">Only admins can see and change pay.</p>}
               </>
             )}
 
@@ -428,17 +428,17 @@ export function EmployeesPage() {
               <>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <Label className="text-xs mb-1">Hire Date</Label>
-                    <Input type="date" value={form.hireDate} onChange={(e) => set({ hireDate: e.target.value })} className="text-xs" />
+                    <Label htmlFor="employees-hire-date" className="text-xs mb-1">Hire Date</Label>
+                    <Input id="employees-hire-date" type="date" value={form.hireDate} onChange={(e) => set({ hireDate: e.target.value })} className="text-xs" />
                   </div>
                   <div>
-                    <Label className="text-xs mb-1">Termination Date</Label>
-                    <Input type="date" value={form.terminationDate} onChange={(e) => set({ terminationDate: e.target.value })} className="text-xs" />
+                    <Label htmlFor="employees-termination-date" className="text-xs mb-1">Termination Date</Label>
+                    <Input id="employees-termination-date" type="date" value={form.terminationDate} onChange={(e) => set({ terminationDate: e.target.value })} className="text-xs" />
                   </div>
                 </div>
                 <div>
-                  <Label className="text-xs mb-1">Notes</Label>
-                  <Textarea
+                  <Label htmlFor="employees-notes" className="text-xs mb-1">Notes</Label>
+                  <Textarea id="employees-notes"
                     rows={3}
                     value={form.notes}
                     onChange={(e) => set({ notes: e.target.value })}
@@ -463,7 +463,7 @@ export function EmployeesPage() {
           </div>
 
           {/* Step error */}
-          {stepError && <p className="text-xs text-red-400">{stepError}</p>}
+          {stepError && <p role="alert" className="text-sm text-red-400">{stepError}</p>}
 
           {/* Footer */}
           <DialogFooter className="flex flex-row justify-between sm:justify-between">
@@ -476,7 +476,7 @@ export function EmployeesPage() {
               ← Back
             </Button>
             <div className="flex gap-2">
-              <Button variant="ghost" size="sm" onClick={closeWizard}>Cancel</Button>
+              <Button variant="ghost" size="sm" onClick={requestClose}>Cancel</Button>
               {wizardStep < 2 ? (
                 <Button size="sm" onClick={handleNext} className="bg-blue-600 hover:bg-blue-500 text-white">
                   Next →
@@ -491,23 +491,10 @@ export function EmployeesPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete confirmation */}
-      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Delete Employee</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-foreground py-2">
-            Remove <span className="font-semibold">{deleteTarget?.firstName} {deleteTarget?.lastName}</span>? This cannot be undone.
-          </p>
-          <DialogFooter>
-            <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(null)}>Cancel</Button>
-            <Button size="sm" onClick={handleDelete} disabled={remove.isPending} className="bg-red-600 hover:bg-red-500 text-white">
-              {remove.isPending ? 'Deleting…' : 'Delete'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {discardDialog}
+      <ConfirmDialog open={!!deleteTarget} onClose={() => setDeleteTarget(null)} title={`Delete ${deleteTarget?.name}?`} action="Delete" onConfirm={handleDelete}>
+        Their PC becomes unassigned. This cannot be undone. If they only left the company, set them to inactive instead.
+      </ConfirmDialog>
     </div>
   );
 }

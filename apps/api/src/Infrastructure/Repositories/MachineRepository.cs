@@ -22,6 +22,16 @@ public class MachineRepository(AppDbContext db) : IMachineRepository
     public async Task AddAsync(Machine machine, CancellationToken ct = default) =>
         await db.Machines.AddAsync(machine, ct);
 
+    public async Task DeleteWithHistoryAsync(Machine machine, CancellationToken ct = default)
+    {
+        // Metrics go with the PC through the foreign key; tasks are restricted, so they go first
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Tasks.Where(t => t.MachineId == machine.Id).ExecuteDeleteAsync(ct);
+        db.Machines.Remove(machine);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+
     public Task SaveChangesAsync(CancellationToken ct = default) =>
         db.SaveChangesAsync(ct);
 }

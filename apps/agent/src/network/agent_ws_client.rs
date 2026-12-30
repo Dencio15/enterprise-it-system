@@ -53,6 +53,14 @@ async fn connect_and_run(cfg: &Config, token: &str) -> Result<()> {
     let mut heartbeat_tick = interval(Duration::from_secs(cfg.heartbeat_interval_secs));
     let mut metrics_tick   = interval(Duration::from_secs(cfg.metrics_interval_secs));
 
+    // Pictures and answers from a remote session, which runs on its own thread
+    #[cfg(windows)]
+    let (remote_tx, mut remote_rx) = tokio::sync::mpsc::unbounded_channel();
+    #[cfg(not(windows))]
+    let (_remote_tx, mut remote_rx) = tokio::sync::mpsc::unbounded_channel();
+    #[cfg(windows)]
+    let mut remote = crate::remote::Remote::new(remote_tx);
+
     let mut collector = tokio::task::spawn_blocking(MetricsCollector::new).await?;
 
     loop {
@@ -77,6 +85,7 @@ async fn connect_and_run(cfg: &Config, token: &str) -> Result<()> {
                     "cpuPct":  m.cpu_pct,
                     "ramPct":  m.ram_pct,
                     "diskGb":  m.disk_gb,
+                    "diskFreePct": m.disk_free_pct,
                     "netUp":   m.net_up,
                     "netDown": m.net_down,
                 });
@@ -85,11 +94,19 @@ async fn connect_and_run(cfg: &Config, token: &str) -> Result<()> {
                 }
             }
 
+            Some(out) = remote_rx.recv() => {
+                sink.send(out).await.map_err(|e| anyhow::anyhow!("remote send failed: {e}"))?;
+            }
+
             msg = stream.next() => {
                 match msg {
                     None => return Ok(()), // server closed
                     Some(Err(e)) => return Err(e.into()),
                     Some(Ok(Message::Text(text))) => {
+                        #[cfg(windows)]
+                        if remote.handle(&text) {
+                            continue;
+                        }
                         match handle_command(&text) {
                             Ok(Some(reply)) => {
                                 if let Err(e) = sink.send(Message::Text(reply.into())).await {

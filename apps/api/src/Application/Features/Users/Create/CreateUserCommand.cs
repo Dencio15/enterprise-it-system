@@ -8,5 +8,6 @@ public record CreateUserCommand(
     string Username,
     string Email,
     string Password,
+    string Role,
     Guid? EmployeeId,
     Guid? CreatedById) : IRequest<Result<UserDto>>;

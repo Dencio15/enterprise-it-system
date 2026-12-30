@@ -7,6 +7,7 @@ public class User
     public string Email { get; private set; } = default!;
     public string PasswordHash { get; private set; } = default!;
     public bool IsActive { get; private set; }
+    public string Role { get; private set; } = default!;
     public Guid? EmployeeId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -14,7 +15,7 @@ public class User
 
     private User() { }
 
-    public static User Create(string username, string email, string passwordHash, Guid? employeeId = null)
+    public static User Create(string username, string email, string passwordHash, string role, Guid? employeeId = null)
     {
         return new User
         {
@@ -23,6 +24,7 @@ public class User
             Email = email,
             PasswordHash = passwordHash,
             IsActive = true,
+            Role = role,
             EmployeeId = employeeId,
             CreatedAt = DateTimeOffset.UtcNow
         };
@@ -30,6 +32,7 @@ public class User
 
     public void Deactivate() => IsActive = false;
     public void Activate()   => IsActive = true;
+    public void SetRole(string role) => Role = role;
     public void ChangePassword(string newHash) => PasswordHash = newHash;
 
     public void UpdateProfile(string username, string email)

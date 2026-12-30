@@ -5,7 +5,7 @@ using EnterpriseIT.Infrastructure.Persistence;
 
 namespace EnterpriseIT.Infrastructure.Services;
 
-public class AuditService(AppDbContext db) : IAuditService
+public class AuditService(AppDbContext db, ICurrentUser caller) : IAuditService
 {
     public async Task LogAsync(string action, string? entityType = null, Guid? entityId = null,
         Guid? userId = null, string? details = null, CancellationToken ct = default)
@@ -19,7 +19,7 @@ public class AuditService(AppDbContext db) : IAuditService
             catch (JsonException) { jsonDetails = JsonSerializer.Serialize(details); }
         }
 
-        var log = AuditLog.Create(action, entityType, entityId, userId, jsonDetails);
+        var log = AuditLog.Create(action, entityType, entityId, userId ?? caller.Id, jsonDetails);
         await db.AuditLogs.AddAsync(log, ct);
         await db.SaveChangesAsync(ct);
     }

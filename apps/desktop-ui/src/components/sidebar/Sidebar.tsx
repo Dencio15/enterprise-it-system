@@ -1,11 +1,14 @@
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import * as React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Monitor, Users, Package, LayoutDashboard, ClipboardList, ShieldCheck,
-  FileCheck, Settings, PanelLeftClose, LogOut, ChevronsUpDown, UserCircle, Settings2,
+  FileCheck, ScrollText, Settings, PanelLeftClose, LogOut, ChevronsUpDown, UserCircle, Settings2,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
+import { useQueryClient } from '@tanstack/react-query';
+import { ROLE_NAMES, usePermissions } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
@@ -13,11 +16,6 @@ import {
   DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import {
-  AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogCancel,
-} from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
 
 // ── Context ───────────────────────────────────────────────────
 
@@ -40,14 +38,15 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 
 // ── Nav data ──────────────────────────────────────────────────
 
-const navItems: { to: string; icon: LucideIcon; label: string }[] = [
+const navItems: { to: string; icon: LucideIcon; label: string; adminOnly?: boolean }[] = [
   { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard'         },
   { to: '/machines',  icon: Monitor,         label: 'Machines'          },
   { to: '/employees', icon: Users,           label: 'Employees'         },
   { to: '/inventory', icon: Package,         label: 'Inventory'         },
   { to: '/tasks',     icon: ClipboardList,   label: 'Tasks'             },
-  { to: '/users',     icon: ShieldCheck,     label: 'Users'             },
+  { to: '/users',     icon: ShieldCheck,     label: 'Users', adminOnly: true },
   { to: '/forms',     icon: FileCheck,       label: 'Forms & Approvals' },
+  { to: '/audit',     icon: ScrollText,      label: 'Audit Log', adminOnly: true },
   { to: '/settings',  icon: Settings,        label: 'Settings'          },
 ];
 
@@ -57,34 +56,24 @@ function NavItem({ to, icon: Icon, label, open }: { to: string; icon: LucideIcon
   return (
     <Tooltip open={open ? false : undefined}>
       <TooltipTrigger asChild>
+        {/* className must be a string: TooltipTrigger's asChild would stringify NavLink's function form */}
         <NavLink
           to={to}
-          className={({ isActive }) => cn(
-            'group flex h-9 w-full items-center rounded-lg transition-all duration-200',
+          className={cn(
+            'group flex h-9 w-full items-center rounded-lg text-sm transition-colors duration-150',
+            'outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--sidebar-ring))]',
+            'text-[hsl(var(--sidebar-foreground))]/70 hover:bg-[hsl(var(--sidebar-accent))]/50 hover:text-[hsl(var(--sidebar-foreground))]',
+            'aria-[current=page]:bg-[hsl(var(--sidebar-accent))] aria-[current=page]:font-medium aria-[current=page]:text-[hsl(var(--sidebar-accent-foreground))]',
             open ? 'px-3' : 'justify-center px-0',
-            isActive
-              ? 'bg-[hsl(var(--sidebar-accent))] text-[hsl(var(--sidebar-accent-foreground))] font-medium'
-              : 'text-[hsl(var(--sidebar-foreground))]/60 hover:bg-[hsl(var(--sidebar-accent))]/60 hover:text-[hsl(var(--sidebar-foreground))]',
           )}
         >
-          {({ isActive }) => (
-            <>
-              <Icon
-                size={open ? 16 : 18}
-                className={cn('shrink-0 transition-[color,width,height] duration-200', isActive ? 'text-blue-400' : '')}
-              />
-              <span className={cn(
-                'truncate text-[13px] leading-none transition-all duration-200 whitespace-nowrap',
-                open ? 'opacity-100 max-w-[160px] ml-3' : 'opacity-0 max-w-0 ml-0 overflow-hidden',
-              )}>
-                {label}
-              </span>
-              <span className={cn(
-                'ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-blue-400 mr-4 transition-opacity duration-200',
-                isActive && open ? 'opacity-100' : 'opacity-0',
-              )} />
-            </>
-          )}
+          <Icon size={18} className="shrink-0 group-aria-[current=page]:text-blue-400" />
+          <span className={cn(
+            'truncate transition-[opacity,max-width,margin] duration-200',
+            open ? 'opacity-100 max-w-[160px] ml-3' : 'opacity-0 max-w-0 ml-0',
+          )}>
+            {label}
+          </span>
         </NavLink>
       </TooltipTrigger>
       <TooltipContent side="right" className="text-xs font-medium">{label}</TooltipContent>
@@ -96,7 +85,10 @@ function NavItem({ to, icon: Icon, label, open }: { to: string; icon: LucideIcon
 
 export function Sidebar() {
   const { open, setOpen } = useSidebar();
-  const { username, logout } = useAuthStore();
+  const { username, role, logout } = useAuthStore();
+  const { isAdmin } = usePermissions();
+  const roleName = role ? ROLE_NAMES[role] : '';
+  const qc = useQueryClient();
   const navigate = useNavigate();
   const [logoutOpen, setLogoutOpen] = React.useState(false);
 
@@ -104,6 +96,7 @@ export function Sidebar() {
 
   function handleLogout() {
     logout();
+    qc.clear();
     navigate('/login', { replace: true });
   }
 
@@ -118,11 +111,13 @@ export function Sidebar() {
         className="flex flex-col h-full bg-[hsl(var(--sidebar))] border-r border-[hsl(var(--sidebar-border))] transition-[width,min-width] duration-200 ease-in-out overflow-hidden"
       >
         {/* Header */}
-        <div className="flex h-14 shrink-0 items-center border-b border-[hsl(var(--sidebar-border))] px-2 gap-2">
+        <div className="flex h-14 shrink-0 items-center border-b border-[hsl(var(--sidebar-border))] px-2.5">
           <Tooltip open={open ? false : undefined}>
             <TooltipTrigger asChild>
               <button
                 onClick={() => !open && setOpen(true)}
+                aria-label={open ? 'Enterprise IT' : 'Expand sidebar'}
+                tabIndex={open ? -1 : undefined}
                 className={cn(
                   'flex shrink-0 items-center justify-center rounded-lg border transition-colors duration-200',
                   'bg-blue-600/20 border-blue-600/30 hover:bg-blue-600/30',
@@ -137,34 +132,36 @@ export function Sidebar() {
 
           <div className={cn(
             'flex flex-col min-w-0 flex-1 overflow-hidden transition-all duration-200',
-            open ? 'opacity-100 max-w-full' : 'opacity-0 max-w-0',
+            open ? 'opacity-100 max-w-full mx-2.5' : 'opacity-0 max-w-0',
           )}>
-            <p className="text-xs font-semibold text-[hsl(var(--sidebar-foreground))] truncate leading-tight">
+            <p className="text-sm font-semibold text-[hsl(var(--sidebar-foreground))] truncate leading-tight">
               Enterprise IT
             </p>
-            <p className="text-[9px] font-medium uppercase tracking-widest text-[hsl(var(--sidebar-foreground))]/40 truncate">
+            <p className="text-xs text-[hsl(var(--sidebar-foreground))]/60 truncate">
               IT Management
             </p>
           </div>
 
           <button
             onClick={() => setOpen((v) => !v)}
+            aria-label="Collapse sidebar"
+            tabIndex={open ? undefined : -1}
             className={cn(
               'flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-all duration-200',
-              'text-[hsl(var(--sidebar-foreground))]/40 hover:text-[hsl(var(--sidebar-foreground))]/80 hover:bg-[hsl(var(--sidebar-accent))]',
+              'text-[hsl(var(--sidebar-foreground))]/60 hover:text-[hsl(var(--sidebar-foreground))] hover:bg-[hsl(var(--sidebar-accent))]',
               open ? 'opacity-100' : 'opacity-0 w-0 overflow-hidden',
             )}
           >
-            <PanelLeftClose size={14} />
+            <PanelLeftClose size={16} />
           </button>
         </div>
 
         {/* Navigation */}
         <nav className="flex-1 py-3 overflow-x-hidden overflow-y-auto">
-          <ul className={cn('flex flex-col gap-0.5 transition-all duration-200', open ? 'px-2' : 'items-center px-1.5')}>
-            {navItems.map((item) => (
-              <li key={item.to} className="w-full">
-                <NavItem {...item} open={open} />
+          <ul className={cn('flex flex-col gap-1', open ? 'px-2' : 'items-center px-2.5')}>
+            {navItems.filter((item) => isAdmin || !item.adminOnly).map(({ to, icon, label }) => (
+              <li key={to} className="w-full">
+                <NavItem to={to} icon={icon} label={label} open={open} />
               </li>
             ))}
           </ul>
@@ -177,7 +174,7 @@ export function Sidebar() {
               <button className={cn(
                 'flex w-full items-center rounded-lg py-2 transition-colors duration-200',
                 'hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-accent-foreground))]',
-                open ? 'gap-2.5 px-2' : 'justify-center px-0',
+                open ? 'gap-2.5 px-1' : 'justify-center px-0',
               )}>
                 <Avatar className="w-8 h-8 rounded-lg shrink-0">
                   <AvatarFallback className="rounded-lg bg-blue-600/20 border border-blue-600/30 text-blue-400 text-[11px] font-bold">
@@ -188,21 +185,21 @@ export function Sidebar() {
                   'flex flex-col flex-1 min-w-0 text-left overflow-hidden transition-all duration-200',
                   open ? 'opacity-100 max-w-full' : 'opacity-0 max-w-0',
                 )}>
-                  <span className="truncate text-xs font-semibold text-[hsl(var(--sidebar-foreground))] leading-tight">
+                  <span className="truncate text-sm font-medium text-[hsl(var(--sidebar-foreground))] leading-tight">
                     {username}
                   </span>
-                  <span className="truncate text-[10px] text-[hsl(var(--sidebar-foreground))]/45 leading-tight">
-                    Administrator
+                  <span className="truncate text-xs text-[hsl(var(--sidebar-foreground))]/60 leading-tight">
+                    {roleName}
                   </span>
                 </div>
                 <ChevronsUpDown size={13} className={cn(
-                  'shrink-0 text-[hsl(var(--sidebar-foreground))]/30 transition-all duration-200',
+                  'shrink-0 text-[hsl(var(--sidebar-foreground))]/60 transition-all duration-200',
                   open ? 'opacity-100' : 'opacity-0 w-0',
                 )} />
               </button>
             </DropdownMenuTrigger>
 
-            <DropdownMenuContent side={open ? 'top' : 'right'} align={open ? 'end' : 'start'} sideOffset={6} className="w-56">
+            <DropdownMenuContent side={open ? 'top' : 'right'} align={open ? 'end' : 'start'} sideOffset={6} className={open ? 'w-(--radix-dropdown-menu-trigger-width)' : 'w-56'}>
               <DropdownMenuLabel className="flex items-center gap-2.5 py-2">
                 <Avatar className="w-8 h-8 rounded-lg">
                   <AvatarFallback className="rounded-lg bg-blue-600/20 text-blue-400 text-[11px] font-bold">
@@ -211,7 +208,7 @@ export function Sidebar() {
                 </Avatar>
                 <div className="flex flex-col min-w-0">
                   <span className="text-xs font-semibold truncate">{username}</span>
-                  <span className="text-[10px] text-[hsl(var(--muted-foreground))] truncate">Administrator</span>
+                  <span className="text-[10px] text-[hsl(var(--muted-foreground))] truncate">{roleName}</span>
                 </div>
               </DropdownMenuLabel>
 
@@ -241,23 +238,9 @@ export function Sidebar() {
         </div>
       </aside>
 
-      <AlertDialog open={logoutOpen} onOpenChange={setLogoutOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Sign out</AlertDialogTitle>
-            <AlertDialogDescription>You'll need to sign in again to access the app.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <Button
-              onClick={handleLogout}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              Sign out
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} title="Sign out?" action="Sign out" safe onConfirm={handleLogout}>
+        You need to sign in again to use the app.
+      </ConfirmDialog>
     </>
   );
 }

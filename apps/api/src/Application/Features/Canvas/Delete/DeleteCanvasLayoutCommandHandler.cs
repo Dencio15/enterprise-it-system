@@ -5,7 +5,7 @@ using MediatR;
 
 namespace EnterpriseIT.Application.Features.Canvas.Delete;
 
-public class DeleteCanvasLayoutCommandHandler(ICanvasRepository canvasRepo, ITaskRepository taskRepo)
+public class DeleteCanvasLayoutCommandHandler(ICanvasRepository canvasRepo, ITaskRepository taskRepo, IAuditService audit)
     : IRequestHandler<DeleteCanvasLayoutCommand, Result>
 {
     public async Task<Result> Handle(DeleteCanvasLayoutCommand request, CancellationToken ct)
@@ -42,6 +42,7 @@ public class DeleteCanvasLayoutCommandHandler(ICanvasRepository canvasRepo, ITas
 
         await canvasRepo.DeleteAsync(layout, ct);
         await canvasRepo.SaveChangesAsync(ct);
+        await audit.LogAsync("Canvas.Deleted", "CanvasLayout", layout.Id, details: $"{layout.Department} floor {layout.Floor}", ct: ct);
         return Result.Ok();
     }
 }

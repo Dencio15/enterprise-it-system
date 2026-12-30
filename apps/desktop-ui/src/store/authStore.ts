@@ -1,12 +1,14 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { Role } from '@enterprise-it/shared';
 
 interface AuthState {
   token: string | null;
   userId: string | null;
   username: string | null;
+  role: Role | null;
   isAuthenticated: boolean;
-  login: (token: string, username: string) => void;
+  login: (token: string, username: string, role: Role) => void;
   logout: () => void;
   setUsername: (username: string) => void;
 }
@@ -26,13 +28,15 @@ export const useAuthStore = create<AuthState>()(
       token: null,
       userId: null,
       username: null,
+      role: null,
       isAuthenticated: false,
-      login: (token, username) =>
-        set({ token, userId: parseJwtUserId(token), username, isAuthenticated: true }),
+      login: (token, username, role) =>
+        set({ token, userId: parseJwtUserId(token), username, role, isAuthenticated: true }),
       logout: () =>
-        set({ token: null, userId: null, username: null, isAuthenticated: false }),
+        set({ token: null, userId: null, username: null, role: null, isAuthenticated: false }),
       setUsername: (username) => set({ username }),
     }),
-    { name: 'enterprise-it-auth' },
+    // Version 1 added the role; older sessions are dropped, so people sign in once more
+    { name: 'enterprise-it-auth', version: 1 },
   ),
 );

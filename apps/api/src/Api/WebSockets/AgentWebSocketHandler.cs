@@ -2,8 +2,10 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using EnterpriseIT.Api.Hubs;
+using EnterpriseIT.Application.Features.Remote;
 using EnterpriseIT.Application.Interfaces;
 using EnterpriseIT.Domain.Entities;
+using MediatR;
 using Microsoft.AspNetCore.SignalR;
 
 namespace EnterpriseIT.Api.WebSockets;
@@ -11,9 +13,13 @@ namespace EnterpriseIT.Api.WebSockets;
 public class AgentWebSocketHandler(
     IAgentConnectionManager connections,
     IHubContext<MachineHub> machineHub,
+    IRemoteSessions remote,
     IServiceScopeFactory scopeFactory,
     ILogger<AgentWebSocketHandler> logger)
 {
+    // A picture of a large screen is under 2 MB
+    private const int MaxMessageBytes = 8 * 1024 * 1024;
+
     public async Task HandleAsync(HttpContext context, WebSocket ws)
     {
         // Authenticate via Bearer token in Authorization header
@@ -38,6 +44,8 @@ public class AgentWebSocketHandler(
         }
 
         connections.Register(machine.Id, ws);
+        // A restarted agent knows nothing of a session from before
+        await EndRemoteAsync(machine.Id, null, "The PC reconnected.");
         await MarkOnlineAsync(machine.Id, machine.Hostname);
         logger.LogInformation("Agent connected: {Hostname} ({MachineId})", machine.Hostname, machine.Id);
 
@@ -47,15 +55,18 @@ public class AgentWebSocketHandler(
         }
         finally
         {
-            connections.Unregister(machine.Id);
-            await MarkOfflineAsync(machine.Id, machine.Hostname);
+            if (connections.Unregister(machine.Id, ws))
+            {
+                await MarkOfflineAsync(machine.Id, machine.Hostname);
+                await EndRemoteAsync(machine.Id, null, "The PC went offline.");
+            }
             logger.LogInformation("Agent disconnected: {Hostname} ({MachineId})", machine.Hostname, machine.Id);
         }
     }
 
     private async Task ReceiveLoopAsync(WebSocket ws, Guid machineId)
     {
-        var buffer = new byte[4096];
+        var buffer = new byte[16 * 1024];
 
         while (ws.State == WebSocketState.Open)
         {
@@ -71,9 +82,22 @@ public class AgentWebSocketHandler(
                         await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "acknowledged", CancellationToken.None);
                     return;
                 }
+                if (ms.Length + result.Count > MaxMessageBytes)
+                {
+                    await ws.CloseOutputAsync(WebSocketCloseStatus.MessageTooBig, "message too big", CancellationToken.None);
+                    return;
+                }
                 ms.Write(buffer, 0, result.Count);
             }
             while (!result.EndOfMessage);
+
+            // Binary is always a picture of the screen
+            if (result.MessageType == WebSocketMessageType.Binary)
+            {
+                if (remote.ForMachine(machineId) is { AllowedAt: not null } s)
+                    await machineHub.Clients.Client(s.ConnectionId).SendAsync("RemoteFrame", s.Id, ms.ToArray());
+                continue;
+            }
 
             var json = Encoding.UTF8.GetString(ms.ToArray());
             await HandleMessageAsync(machineId, json);
@@ -106,10 +130,25 @@ public class AgentWebSocketHandler(
                 await RecordTaskResultAsync(machineId, msg);
                 break;
 
+            case "remoteAnswer" when msg is { Allowed: true, SessionId: { } sessionId }:
+                using (var scope = scopeFactory.CreateScope())
+                    await scope.ServiceProvider.GetRequiredService<ISender>().Send(new AllowRemoteCommand(machineId, sessionId));
+                break;
+
+            case "remoteAnswer" or "remoteEnded" when msg.SessionId is { } sessionId:
+                await EndRemoteAsync(machineId, sessionId, string.IsNullOrWhiteSpace(msg.Reason) ? "Ended at the PC." : msg.Reason[..Math.Min(msg.Reason.Length, 200)]);
+                break;
+
             default:
                 logger.LogDebug("Unknown message type '{Type}' from {MachineId}", msg.Type, machineId);
                 break;
         }
+    }
+
+    private async Task EndRemoteAsync(Guid machineId, Guid? sessionId, string reason)
+    {
+        using var scope = scopeFactory.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<ISender>().Send(new EndRemoteCommand(reason, SessionId: sessionId, MachineId: machineId));
     }
 
     private async Task RecordHeartbeatAsync(Guid machineId)
@@ -144,7 +183,7 @@ public class AgentWebSocketHandler(
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.AppDbContext>();
-        var metric = MachineMetric.Record(machineId, msg.CpuPct, msg.RamPct, msg.DiskGb, msg.NetUp, msg.NetDown);
+        var metric = MachineMetric.Record(machineId, msg.CpuPct, msg.RamPct, msg.DiskGb, msg.DiskFreePct, msg.NetUp, msg.NetDown);
         await db.MachineMetrics.AddAsync(metric);
         await db.SaveChangesAsync();
 
@@ -160,7 +199,7 @@ public class AgentWebSocketHandler(
         using var scope = scopeFactory.CreateScope();
         var taskRepo = scope.ServiceProvider.GetRequiredService<ITaskRepository>();
         var task = await taskRepo.GetByIdAsync(taskId);
-        if (task is null || task.MachineId != machineId) return;
+        if (task is null || task.MachineId != machineId || task.IsFinished) return;
 
         if (msg.Status == "completed")
             task.Complete(msg.Output);

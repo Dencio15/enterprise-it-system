@@ -32,6 +32,6 @@ public class LoginCommandHandler(
             details: $"{{\"username\":\"{user.Username}\"}}",
             ct: ct);
 
-        return Result.Ok(new LoginResponse(token, expiresAt, user.Username));
+        return Result.Ok(new LoginResponse(token, expiresAt, user.Username, user.Role));
     }
 }

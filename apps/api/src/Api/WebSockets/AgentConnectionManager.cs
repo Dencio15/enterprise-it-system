@@ -13,8 +13,8 @@ public class AgentConnectionManager : IAgentConnectionManager, IAgentNotifier
     public void Register(Guid machineId, WebSocket socket) =>
         _connections[machineId] = socket;
 
-    public void Unregister(Guid machineId) =>
-        _connections.TryRemove(machineId, out _);
+    public bool Unregister(Guid machineId, WebSocket socket) =>
+        _connections.TryRemove(KeyValuePair.Create(machineId, socket));
 
     public bool IsConnected(Guid machineId) =>
         _connections.TryGetValue(machineId, out var ws) &&

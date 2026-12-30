@@ -48,6 +48,24 @@ public class Machine
         if (ip is not null) IpAddress = ip;
     }
 
+    private const string ResetPrefix = "reset:";
+
+    /// <summary>True after an admin allowed this PC to register again.</summary>
+    public bool CanRegisterAgain => MachineToken.StartsWith(ResetPrefix);
+
+    /// <summary>Makes the old key useless and lets the PC register once more. The random part keeps the value unguessable.</summary>
+    public void ResetKey() => MachineToken = ResetPrefix + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+
+    public void RegisterAgain(string hostname, string? ip, string? os, string? cpu, int? ramMb, string machineToken)
+    {
+        Hostname = hostname;
+        IpAddress = ip;
+        Os = os;
+        Cpu = cpu;
+        RamMb = ramMb;
+        MachineToken = machineToken;
+    }
+
     public void MarkOffline() => Status = MachineStatus.Offline;
 
     public void RecordHeartbeat()

@@ -41,11 +41,11 @@ export function MachinePool({ machines, placedMachineIds, manageMode }: Props) {
         <button
           onClick={() => setCollapsed(false)}
           title="Expand unassigned panel"
-          className="w-full flex flex-col items-center gap-2 pt-3 pb-2 text-slate-500 hover:text-slate-300 transition-colors"
+          className="w-full flex flex-col items-center gap-2 pt-3 pb-2 text-slate-400 hover:text-slate-300 transition-colors"
         >
-          <ChevronLeft size={12} />
+          <ChevronLeft size={16} />
           {unplaced.length > 0 && (
-            <span className="text-[9px] font-mono text-amber-400 [writing-mode:vertical-rl] tracking-wider">
+            <span className="text-xs font-mono text-amber-400 [writing-mode:vertical-rl] tracking-wider">
               {unplaced.length}
             </span>
           )}
@@ -62,31 +62,31 @@ export function MachinePool({ machines, placedMachineIds, manageMode }: Props) {
     >
       <div className="px-3 py-2.5 border-b border-slate-700/50 space-y-2">
         <div className="flex items-center justify-between">
-          <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Unassigned</p>
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Unassigned</p>
           <div className="flex items-center gap-2">
-            <p className="text-[10px] text-slate-600">{unplaced.length} machine{unplaced.length !== 1 ? 's' : ''}</p>
+            <p className="text-xs text-slate-400">{unplaced.length} machine{unplaced.length !== 1 ? 's' : ''}</p>
             <button
               onClick={() => setCollapsed(true)}
               title="Collapse panel"
-              className="text-slate-600 hover:text-slate-400 transition-colors"
+              className="text-slate-400 hover:text-slate-400 transition-colors"
             >
-              <ChevronRight size={10} />
+              <ChevronRight size={16} />
             </button>
           </div>
         </div>
         <div className="relative">
-          <Search size={10} className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+          <Search size={10} className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter…"
-            className="w-full pl-6 pr-2 py-1 text-[10px] bg-slate-800/60 border border-slate-700/50 rounded text-slate-300 placeholder-slate-600 focus:outline-none focus:border-slate-500 transition-colors"
+            placeholder="Filter…" aria-label="Filter unassigned machines"
+            className="w-full pl-6 pr-2 py-1 text-xs bg-slate-800/60 border border-slate-700/50 rounded text-slate-300 placeholder-slate-400 focus:outline-none focus:border-slate-500 transition-colors"
           />
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
         {filtered.length === 0 && (
-          <p className="text-[10px] text-slate-600 text-center py-6">
+          <p className="text-xs text-slate-400 text-center py-6">
             {isOver && manageMode ? 'Drop to unassign' : search ? 'No matches' : 'All machines placed'}
           </p>
         )}
@@ -96,7 +96,7 @@ export function MachinePool({ machines, placedMachineIds, manageMode }: Props) {
       </div>
       {manageMode && (
         <div className={`px-3 py-2 border-t border-slate-700/50 transition-colors ${isOver ? 'bg-blue-900/20' : ''}`}>
-          <p className="text-[10px] text-slate-600 text-center">
+          <p className="text-xs text-slate-400 text-center">
             {isOver ? 'Drop to unassign machine' : 'Drag to place on canvas'}
           </p>
         </div>
@@ -156,15 +156,15 @@ function PoolCard({ machine, draggable }: { machine: Machine; draggable: boolean
 
       {/* Info */}
       <div className="flex-1 min-w-0">
-        <p className="text-[10px] font-mono text-slate-300 truncate leading-tight">{machine.hostname}</p>
-        <p className="text-[9px] text-slate-600 truncate">{machine.ipAddress ?? machine.macAddress.slice(0, 8)}</p>
+        <p className="text-xs font-mono text-slate-300 truncate leading-tight">{machine.hostname}</p>
+        <p className="text-xs text-slate-400 truncate">{machine.ipAddress ?? machine.macAddress.slice(0, 8)}</p>
       </div>
 
       {/* CPU/RAM compact */}
       {liveMetrics && (
         <div className="shrink-0 text-right">
-          <p className="text-[8px] font-mono leading-tight" style={{ color: cpuColor }}>{cpu}%</p>
-          <p className="text-[8px] font-mono leading-tight" style={{ color: ramColor }}>{ram}%</p>
+          <p className="text-xs font-mono leading-tight" style={{ color: cpuColor }}>{cpu}%</p>
+          <p className="text-xs font-mono leading-tight" style={{ color: ramColor }}>{ram}%</p>
         </div>
       )}
     </div>
@@ -184,7 +184,7 @@ function PoolCard({ machine, draggable }: { machine: Machine; draggable: boolean
         {/* Header */}
         <div className="px-3 py-2.5 border-b border-slate-700/50 flex items-center justify-between">
           <p className="text-xs font-mono font-semibold text-slate-200 truncate">{machine.hostname}</p>
-          <span className={`text-[9px] px-1.5 py-0.5 rounded border ${
+          <span className={`text-xs px-1.5 py-0.5 rounded border ${
             status === 'Online'  ? 'bg-emerald-900/40 text-emerald-400 border-emerald-700/40' :
             status === 'Pending' ? 'bg-amber-900/40 text-amber-400 border-amber-700/40' :
                                    'bg-slate-700/40 text-slate-400 border-slate-600/40'
@@ -206,12 +206,12 @@ function PoolCard({ machine, draggable }: { machine: Machine; draggable: boolean
           {/* Live metrics */}
           {liveMetrics && (
             <div className="border-t border-slate-700/50 pt-2.5 space-y-1.5">
-              <p className="text-[9px] font-semibold text-slate-500 uppercase tracking-wider">Live</p>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Live</p>
               {cpu != null && <MetricBar label="CPU" pct={cpu} color={cpuColor} />}
               {ram != null && <MetricBar label="RAM" pct={ram} color={ramColor} />}
-              {disk != null && <Row label="Disk" value={`${disk.toFixed(1)} GB free`} />}
+              {disk != null && <Row label="Disk size" value={`${disk} GB`} />}
               {(netUp != null || netDown != null) && (
-                <Row label="Net" value={`↑${netUp ?? 0} ↓${netDown ?? 0} Mbps`} mono />
+                <Row label="Net" value={`↑${netUp ?? 0} ↓${netDown ?? 0} KB/s`} mono />
               )}
             </div>
           )}
@@ -238,8 +238,8 @@ function PoolCard({ machine, draggable }: { machine: Machine; draggable: boolean
 function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="flex items-start justify-between gap-2">
-      <span className="text-[9px] text-slate-500 shrink-0 pt-px">{label}</span>
-      <span className={`text-[9px] text-slate-300 text-right break-all ${mono ? 'font-mono' : ''}`}>{value}</span>
+      <span className="text-xs text-slate-400 shrink-0 pt-px">{label}</span>
+      <span className={`text-xs text-slate-300 text-right break-all ${mono ? 'font-mono' : ''}`}>{value}</span>
     </div>
   );
 }
@@ -247,11 +247,11 @@ function Row({ label, value, mono }: { label: string; value: string; mono?: bool
 function MetricBar({ label, pct, color }: { label: string; pct: number; color: string }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="text-[9px] text-slate-500 w-6 shrink-0">{label}</span>
+      <span className="text-xs text-slate-400 w-8 shrink-0">{label}</span>
       <div className="flex-1 h-1 bg-slate-800 rounded-full overflow-hidden">
         <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, backgroundColor: color }} />
       </div>
-      <span className="text-[9px] font-mono w-7 text-right shrink-0" style={{ color }}>{pct}%</span>
+      <span className="text-xs font-mono w-9 text-right shrink-0" style={{ color }}>{pct}%</span>
     </div>
   );
 }

@@ -1,8 +1,11 @@
+export type Role = 'Admin' | 'ITStaff' | 'Viewer';
+
 export interface User {
   id: string;
   username: string;
   email: string;
   isActive: boolean;
+  role: Role;
   employeeId: string | null;
   employeeName: string | null;
   createdAt: string;

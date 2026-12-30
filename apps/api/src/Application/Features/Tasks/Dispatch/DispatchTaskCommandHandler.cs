@@ -24,6 +24,9 @@ public class DispatchTaskCommandHandler(
         if (isAgentCommand && !agentNotifier.IsConnected(request.MachineId))
             return Result.Fail("Agent is not currently connected.");
 
+        if (!isAgentCommand && await taskRepo.HasOpenPlacementAsync(request.MachineId, ct))
+            return Result.Fail("This PC already has an open move. Complete or fail that task first.");
+
         var task = AppTask.Create(request.MachineId, request.Action, request.Payload, request.RequestedById);
         await taskRepo.AddAsync(task, ct);
         await taskRepo.SaveChangesAsync(ct);

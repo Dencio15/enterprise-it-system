@@ -13,6 +13,9 @@ public class InventoryRepository(AppDbContext db) : IInventoryRepository
     public Task<Inventory?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
         db.Inventory.FindAsync([id], ct).AsTask();
 
+    public Task<bool> SerialExistsAsync(string serial, Guid? excludingId, CancellationToken ct = default) =>
+        db.Inventory.AnyAsync(i => i.SerialNumber != null && i.SerialNumber.ToLower() == serial.ToLower() && i.Id != excludingId, ct);
+
     public async Task AddAsync(Inventory item, CancellationToken ct = default) =>
         await db.Inventory.AddAsync(item, ct);
 

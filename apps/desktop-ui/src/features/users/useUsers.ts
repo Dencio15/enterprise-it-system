@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import type { UserDto } from '@enterprise-it/shared';
+import type { Role, UserDto } from '@enterprise-it/shared';
 import { request } from '@/lib/api-client';
 import { useAuthStore } from '@/store/authStore';
 
@@ -17,13 +17,12 @@ export function useCreateUser() {
   const token = useAuthStore((s) => s.token);
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { username: string; email: string; password: string; employeeId?: string | null }) =>
+    mutationFn: (body: { username: string; email: string; password: string; role: Role; employeeId?: string | null }) =>
       request<UserDto>('/api/users', { method: 'POST', body: JSON.stringify(body) }, token),
     onSuccess: (u) => {
       qc.invalidateQueries({ queryKey: ['users'] });
       toast.success(`User "${u.username}" created`);
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed to create user'),
   });
 }
 
@@ -37,15 +36,36 @@ export function useDeactivateUser() {
       qc.invalidateQueries({ queryKey: ['users'] });
       toast.success('User deactivated');
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed to deactivate user'),
+  });
+}
+
+export function useActivateUser() {
+  const token = useAuthStore((s) => s.token);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => request<void>(`/api/users/${id}/activate`, { method: 'POST' }, token),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['users'] }); toast.success('User can sign in again'); },
+    onError: (e) => toast.error(e.message),
+  });
+}
+
+export function useSetUserRole() {
+  const token = useAuthStore((s) => s.token);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, role }: { id: string; role: Role }) =>
+      request<void>(`/api/users/${id}/role`, { method: 'PUT', body: JSON.stringify({ role }) }, token),
+    onSuccess: () => toast.success('Role changed'),
+    onError: (e) => toast.error(e.message),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['users'] }),
   });
 }
 
 export function useChangePassword() {
   const token = useAuthStore((s) => s.token);
   return useMutation({
-    mutationFn: ({ id, newPassword }: { id: string; newPassword: string }) =>
-      request<void>(`/api/users/${id}/password`, { method: 'PATCH', body: JSON.stringify({ newPassword }) }, token),
+    mutationFn: ({ id, newPassword, currentPassword }: { id: string; newPassword: string; currentPassword?: string }) =>
+      request<void>(`/api/users/${id}/password`, { method: 'PATCH', body: JSON.stringify({ newPassword, currentPassword }) }, token),
     onSuccess: () => toast.success('Password updated'),
     onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed to update password'),
   });

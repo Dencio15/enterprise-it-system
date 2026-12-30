@@ -15,7 +15,7 @@ public class DeleteEmployeeCommandHandler(IEmployeeRepository repo, IAuditServic
 
         await repo.DeleteAsync(employee, ct);
         await repo.SaveChangesAsync(ct);
-        await audit.LogAsync("Employee", "Deleted", employee.Id, null, $"name={employee.Name}", ct);
+        await audit.LogAsync("Employee.Deleted", "Employee", employee.Id, null, $"name={employee.Name}", ct);
 
         return Result.Ok();
     }

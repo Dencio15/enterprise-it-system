@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using EnterpriseIT.Application.DTOs.Forms;
 using EnterpriseIT.Application.Interfaces;
@@ -14,6 +15,8 @@ public class SubmitFormCommandHandler(
     IUserRepository userRepo,
     IEmailService emailService,
     IPdfService pdfService,
+    ISecretProtector protector,
+    FormApprovalOptions options,
     IAuditService audit)
     : IRequestHandler<SubmitFormCommand, Result<FormDto>>
 {
@@ -24,21 +27,18 @@ public class SubmitFormCommandHandler(
         if (form.Status != "Draft") return Result.Fail<FormDto>("Only Draft forms can be submitted.");
 
         var settings = await settingsRepo.GetByUserIdAsync(request.SubmittedBy, ct);
-        if (settings is null || string.IsNullOrEmpty(settings.GmailSender) || string.IsNullOrEmpty(settings.GmailAppPass))
+        var appPassword = protector.Reveal(settings?.GmailAppPass);
+        if (settings is null || string.IsNullOrEmpty(settings.GmailSender) || string.IsNullOrEmpty(appPassword))
             return Result.Fail<FormDto>("Gmail credentials not configured. Go to Settings to add them.");
 
-        form.SubmitForApproval();
-        await repo.SaveChangesAsync(ct);
+        if (string.IsNullOrWhiteSpace(options.ApproverEmail))
+            return Result.Fail<FormDto>("No approver email is set. Add Forms:ApproverEmail to the server's appsettings.json.");
 
         // Generate one-time approve / deny tokens
         var approveToken = GenerateToken();
         var denyToken = GenerateToken();
-        await tokenRepo.AddAsync(FormActionToken.Create(form.Id, approveToken, "approve", request.SubmittedBy), ct);
-        await tokenRepo.AddAsync(FormActionToken.Create(form.Id, denyToken, "deny", request.SubmittedBy), ct);
-        await tokenRepo.SaveChangesAsync(ct);
 
-        // Determine base URL from settings or config
-        const string apiBase = "http://localhost:5064";
+        var apiBase = options.PublicUrl.TrimEnd('/');
         var approveUrl = $"{apiBase}/api/forms/email-action?token={approveToken}";
         var denyUrl    = $"{apiBase}/api/forms/email-action?token={denyToken}";
 
@@ -47,19 +47,34 @@ public class SubmitFormCommandHandler(
         try { pdfBytes = pdfService.GenerateFormPdf(form); } catch { /* non-fatal */ }
 
         var typeLabel = form.Type.Replace("_", " ");
-        var htmlBody = BuildApprovalEmail(form.Title, typeLabel, form.Employee?.Name, approveUrl, denyUrl);
+        var htmlBody = BuildApprovalEmail(
+            WebUtility.HtmlEncode(form.Title), WebUtility.HtmlEncode(typeLabel), WebUtility.HtmlEncode(form.Employee?.Name), approveUrl, denyUrl);
 
-        await emailService.SendAsync(
-            fromEmail: settings.GmailSender,
-            appPassword: settings.GmailAppPass,
-            toEmail: "denciopuds@gmail.com",
-            subject: $"[Approval Required] {form.Title}",
-            htmlBody: htmlBody,
-            attachmentBytes: pdfBytes,
-            attachmentName: pdfBytes is not null ? $"Form_{form.Id:N}.pdf" : null,
-            ct: ct);
+        // Email first: if it cannot be sent, the form stays a draft and can be submitted again
+        try
+        {
+            await emailService.SendAsync(
+                fromEmail: settings.GmailSender,
+                appPassword: appPassword,
+                toEmail: options.ApproverEmail,
+                subject: $"[Approval Required] {form.Title}",
+                htmlBody: htmlBody,
+                attachmentBytes: pdfBytes,
+                attachmentName: pdfBytes is not null ? $"Form_{form.Id:N}.pdf" : null,
+                ct: ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Result.Fail<FormDto>("The approval email could not be sent, so the form is still a draft. Check your Gmail settings.");
+        }
 
-        await audit.LogAsync("Form", "Submitted", form.Id, request.SubmittedBy, "approval email sent", ct);
+        await tokenRepo.AddAsync(FormActionToken.Create(form.Id, approveToken, "approve", request.SubmittedBy), ct);
+        await tokenRepo.AddAsync(FormActionToken.Create(form.Id, denyToken, "deny", request.SubmittedBy), ct);
+        await tokenRepo.SaveChangesAsync(ct);
+        form.SubmitForApproval();
+        await repo.SaveChangesAsync(ct);
+
+        await audit.LogAsync("Form.Submitted", "Form", form.Id, request.SubmittedBy, "approval email sent", ct);
 
         return Result.Ok(form.ToDto());
     }

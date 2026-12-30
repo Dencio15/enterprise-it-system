@@ -20,7 +20,7 @@ Install the following before proceeding:
 
 - **Node.js 20+** and **pnpm 9+** — https://pnpm.io/installation
 - **Rust stable** — `rustup update stable` — https://rustup.rs
-- **.NET 9 SDK** — https://dotnet.microsoft.com/download
+- **.NET 10 SDK** — https://dotnet.microsoft.com/download
 - **PostgreSQL 16+** — running locally on port `5432`
 
 Verify:
