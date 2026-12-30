@@ -8,25 +8,25 @@ const SCREEN: Record<Exclude<DeskState, 'empty'>, string> = {
   offline: 'fill-slate-500',
 };
 
-/** Slot is 96 x 78. The desk is drawn with its chair at the bottom, then turned to `side`. */
-const TURN: Record<ChairSide, string | undefined> = {
-  bottom: undefined,
-  top:    'rotate(180 48 39)',
-  left:   'matrix(0 1 -1 0 96 0)',
-  right:  'matrix(0 -1 1 0 0 78)',
-};
-
-export function DeskShape({ side, color, state, highlight }: {
-  side?: ChairSide; color: string; state: DeskState; highlight?: boolean;
+/** The desk is drawn with its chair at the bottom, then turned to `side`. */
+export function DeskShape({ side, desk, color, state, highlight }: {
+  side?: ChairSide; desk: { width: number; height: number }; color: string; state: DeskState; highlight?: boolean;
 }) {
   const sideways = side === 'left' || side === 'right';
-  const w = sideways ? 78 : 96;
-  const d = sideways ? 96 : 78;
+  const { width, height } = desk;
+  const turn = {
+    bottom: undefined,
+    top:    `rotate(180 ${width / 2} ${height / 2})`,
+    left:   `matrix(0 1 -1 0 ${width} 0)`,
+    right:  `matrix(0 -1 1 0 0 ${height})`,
+  }[side ?? 'bottom'];
+  const w = sideways ? height : width;
+  const d = sideways ? width : height;
   const screen = (w - 22) / 2;
 
   return (
-    <svg viewBox="0 0 96 78" aria-hidden className="absolute inset-0 w-full h-full overflow-visible pointer-events-none">
-      <g transform={side && TURN[side]}>
+    <svg viewBox={`0 0 ${width} ${height}`} aria-hidden className="absolute inset-0 w-full h-full overflow-visible pointer-events-none">
+      <g transform={turn}>
         {side && (
           <g className="fill-slate-700 stroke-slate-500">
             <rect x={w / 2 - 14} y={d - 6} width="28" height="24" rx="8" />

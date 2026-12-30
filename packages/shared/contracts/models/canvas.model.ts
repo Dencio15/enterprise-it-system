@@ -21,6 +21,8 @@ export interface CanvasRoom {
   /** Side the chairs are on. Without it no chairs are drawn. */
   chairs?: ChairSide;
   rotation?: number;
+  /** Size of every desk at this table. Without it desks are 96 x 78. */
+  desk?: { width: number; height: number };
 }
 
 export interface CanvasDecoration {

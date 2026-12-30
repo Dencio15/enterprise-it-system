@@ -27,8 +27,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/h
 import { v4 as uuid } from 'uuid';
 
 // ── Layout constants ──────────────────────────────────────────────────────────
-const SLOT_W    = 96;
-const SLOT_H    = 78;
+const DESK      = { width: 96, height: 78 };
 const SLOT_GAP  = 8;
 const T_PAD     = 10;   // table inner padding
 const T_HEAD    = 32;   // table header height
@@ -37,19 +36,19 @@ const GRID      = 20;   // snap grid size in px
 const snap   = (v: number) => Math.round(v / GRID) * GRID;
 const snapUp = (v: number) => Math.ceil(v  / GRID) * GRID;
 
-function calcTableDims(count: number, orientation: 'horizontal' | 'vertical') {
+function calcTableDims(count: number, orientation: 'horizontal' | 'vertical', desk = DESK) {
   if (count === 0) return { width: snapUp(130), height: snapUp(T_HEAD + T_PAD * 2 + 24) };
   return orientation === 'horizontal'
-    ? { width:  snapUp(T_PAD * 2 + count * SLOT_W + Math.max(0, count - 1) * SLOT_GAP),
-        height: snapUp(T_HEAD + T_PAD * 2 + SLOT_H) }
-    : { width:  snapUp(T_PAD * 2 + SLOT_W),
-        height: snapUp(T_HEAD + T_PAD + count * SLOT_H + Math.max(0, count - 1) * SLOT_GAP + T_PAD) };
+    ? { width:  snapUp(T_PAD * 2 + count * desk.width + Math.max(0, count - 1) * SLOT_GAP),
+        height: snapUp(T_HEAD + T_PAD * 2 + desk.height) }
+    : { width:  snapUp(T_PAD * 2 + desk.width),
+        height: snapUp(T_HEAD + T_PAD + count * desk.height + Math.max(0, count - 1) * SLOT_GAP + T_PAD) };
 }
 
-function calcSlotPositions(count: number, orientation: 'horizontal' | 'vertical') {
+function calcSlotPositions(count: number, orientation: 'horizontal' | 'vertical', desk = DESK) {
   return Array.from({ length: count }, (_, i) => ({
-    x: orientation === 'horizontal' ? T_PAD + i * (SLOT_W + SLOT_GAP) : T_PAD,
-    y: orientation === 'vertical'   ? T_PAD + i * (SLOT_H + SLOT_GAP) : T_PAD,
+    x: orientation === 'horizontal' ? T_PAD + i * (desk.width + SLOT_GAP) : T_PAD,
+    y: orientation === 'vertical'   ? T_PAD + i * (desk.height + SLOT_GAP) : T_PAD,
   }));
 }
 
@@ -57,8 +56,8 @@ function defaultChairs(orientation: 'horizontal' | 'vertical'): ChairSide {
   return orientation === 'horizontal' ? 'bottom' : 'left';
 }
 
-function reflowSlots(slots: CanvasSlot[], orientation: 'horizontal' | 'vertical'): CanvasSlot[] {
-  const positions = calcSlotPositions(slots.length, orientation);
+function reflowSlots(slots: CanvasSlot[], orientation: 'horizontal' | 'vertical', desk = DESK): CanvasSlot[] {
+  const positions = calcSlotPositions(slots.length, orientation, desk);
   return slots.map((s, i) => ({ ...s, x: positions[i].x, y: positions[i].y }));
 }
 
@@ -191,8 +190,9 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
     for (const room of roomsRef.current) {
       const slot = room.slots.find((s) => s.machineId?.endsWith(findMachineId));
       if (!slot) continue;
+      const desk = room.desk ?? DESK;
       setScale(1);
-      setPan({ x: board.clientWidth / 2 - room.x - slot.x - SLOT_W / 2, y: board.clientHeight / 2 - room.y - T_HEAD - slot.y - SLOT_H / 2 });
+      setPan({ x: board.clientWidth / 2 - room.x - slot.x - desk.width / 2, y: board.clientHeight / 2 - room.y - T_HEAD - slot.y - desk.height / 2 });
       return;
     }
   }, [findMachineId]);
@@ -265,8 +265,8 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
     const room = rooms.find((r) => r.id === roomId)!;
     const orientation = room.orientation ?? 'horizontal';
     const newCount = room.slots.length + 1;
-    const positions = calcSlotPositions(newCount, orientation);
-    const { width, height } = calcTableDims(newCount, orientation);
+    const positions = calcSlotPositions(newCount, orientation, room.desk);
+    const { width, height } = calcTableDims(newCount, orientation, room.desk);
     const newSlot: CanvasSlot = { id: uuid(), ...positions[newCount - 1], machineId: null };
     const updatedSlots = room.slots.map((s, i) => ({ ...s, ...positions[i] }));
     updatedSlots.push(newSlot);
@@ -291,8 +291,8 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
     }
     const orientation = room.orientation ?? 'horizontal';
     const remaining   = room.slots.filter((s) => s.id !== slotId);
-    const reflowed    = reflowSlots(remaining, orientation);
-    const { width, height } = calcTableDims(reflowed.length, orientation);
+    const reflowed    = reflowSlots(remaining, orientation, room.desk);
+    const { width, height } = calcTableDims(reflowed.length, orientation, room.desk);
     const next = rooms.map((r) => r.id === roomId ? { ...r, slots: reflowed, width, height } : r);
     setRooms(next);
     saveRooms(next);
@@ -302,10 +302,11 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
     const room = rooms.find((r) => r.id === roomId)!;
     const next_orientation: 'horizontal' | 'vertical' =
       (room.orientation ?? 'horizontal') === 'horizontal' ? 'vertical' : 'horizontal';
-    const reflowed = reflowSlots(room.slots, next_orientation);
-    const { width, height } = calcTableDims(reflowed.length, next_orientation);
+    const desk = room.desk && { width: room.desk.height, height: room.desk.width };
+    const reflowed = reflowSlots(room.slots, next_orientation, desk);
+    const { width, height } = calcTableDims(reflowed.length, next_orientation, desk);
     const next = rooms.map((r) => r.id === roomId
-      ? { ...r, orientation: next_orientation, slots: reflowed, width, height, chairs: r.chairs && defaultChairs(next_orientation) }
+      ? { ...r, orientation: next_orientation, slots: reflowed, width, height, desk, chairs: r.chairs && defaultChairs(next_orientation) }
       : r
     );
     setRooms(next);
@@ -930,6 +931,7 @@ function TableBox({
               roomId={room.id}
               color={room.color}
               chairs={room.chairs}
+              desk={room.desk ?? DESK}
               machine={realId ? machineMap[realId] : undefined}
               found={!!findMachineId && realId === findMachineId}
               isPending={rawId?.startsWith('pending:') && !rawId.startsWith('pending-out:') ? true : false}
@@ -947,8 +949,8 @@ function TableBox({
 
 // ── SlotBox ───────────────────────────────────────────────────────────────────
 
-function SlotBox({ found, slot, roomId, color, chairs, machine, isPending, isPendingOut, manageMode, hasError, onDelete }: {
-  found: boolean; slot: CanvasSlot; roomId: string; color: string; chairs?: ChairSide; machine?: Machine; isPending: boolean; isPendingOut: boolean;
+function SlotBox({ found, slot, roomId, color, chairs, desk, machine, isPending, isPendingOut, manageMode, hasError, onDelete }: {
+  found: boolean; slot: CanvasSlot; roomId: string; color: string; chairs?: ChairSide; desk: typeof DESK; machine?: Machine; isPending: boolean; isPendingOut: boolean;
   manageMode: boolean; hasError: boolean; onDelete: () => void;
 }) {
   const navigate    = useNavigate();
@@ -977,10 +979,10 @@ function SlotBox({ found, slot, roomId, color, chairs, machine, isPending, isPen
     return (
       <div
         ref={setNodeRef}
-        style={{ position: 'absolute', left: slot.x, top: slot.y, width: SLOT_W, height: SLOT_H }}
+        style={{ position: 'absolute', left: slot.x, top: slot.y, ...desk }}
         className="flex items-center justify-center group"
       >
-        <DeskShape side={chairs} color={color} state="empty" highlight={isOver} />
+        <DeskShape side={chairs} desk={desk} color={color} state="empty" highlight={isOver} />
         <span className="relative text-xs text-slate-400">Empty</span>
         {hasError && (
           <span className="absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs text-red-400 bg-slate-900 border border-red-700/40 rounded px-1.5 py-0.5 z-20">
@@ -1013,7 +1015,7 @@ function SlotBox({ found, slot, roomId, color, chairs, machine, isPending, isPen
       <HoverCardTrigger asChild>
         <div
           ref={setNodeRef}
-          style={{ position: 'absolute', left: slot.x, top: slot.y, width: SLOT_W, height: SLOT_H }}
+          style={{ position: 'absolute', left: slot.x, top: slot.y, ...desk }}
           className={`group rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring ${found ? 'ring-4 ring-yellow-300 motion-safe:animate-pulse' : ''} ${manageMode ? '' : 'cursor-pointer'}`}
           {...(manageMode ? {} : {
             role: 'link',
@@ -1030,7 +1032,7 @@ function SlotBox({ found, slot, roomId, color, chairs, machine, isPending, isPen
             style={{ opacity: isDragging ? 0.35 : 1 }}
             {...(manageMode && machine && !isPending ? { ...dragAttrs, ...dragListeners } : {})}
           >
-            <DeskShape side={chairs} color={color} state={deskState} highlight={isOver} />
+            <DeskShape side={chairs} desk={desk} color={color} state={deskState} highlight={isOver} />
             <div className="relative flex flex-col justify-center h-full gap-1 px-1.5">
               <span className={`flex items-center gap-1.5 text-xs leading-none ${labelColor}`}>
                 <span className={`w-2 h-2 rounded-full shrink-0 ${statusDot} ${isOnline ? 'animate-pulse' : ''}`} />
