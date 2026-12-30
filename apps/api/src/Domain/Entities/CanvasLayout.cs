@@ -18,7 +18,7 @@ public class CanvasLayout
             Department = department,
             Floor = floor,
             LayoutJson = "{\"rooms\":[]}",
-            UpdatedAt = DateTimeOffset.UtcNow
+            UpdatedAt = Now()
         };
     }
 
@@ -28,6 +28,14 @@ public class CanvasLayout
             throw new InvalidOperationException("Canvas layout has been modified by another user. Please refresh.");
 
         LayoutJson = layoutJson;
-        UpdatedAt = DateTimeOffset.UtcNow;
+        var now = Now();
+        UpdatedAt = now > UpdatedAt ? now : UpdatedAt.AddTicks(TimeSpan.TicksPerMicrosecond);
+    }
+
+    /// <summary>Cut to microseconds, which is all PostgreSQL keeps. Otherwise the value we return never matches the stored one.</summary>
+    private static DateTimeOffset Now()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
     }
 }

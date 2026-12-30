@@ -1,4 +1,5 @@
 import { FormEvent, useState } from 'react';
+import { API_BASE, IS_INSTALLED_APP, setServerAddress } from '@/lib/api-client';
 import { useLogin } from '@/features/auth/useLogin';
 import { Monitor } from 'lucide-react';
 import { Card, CardContent, CardFooter } from '@/components/ui/card';
@@ -9,6 +10,7 @@ import { Button } from '@/components/ui/button';
 export function LoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [server, setServer] = useState<string | null>(null);
   const { submit, isLoading, error } = useLogin();
 
   function handleSubmit(e: FormEvent) {
@@ -37,10 +39,10 @@ export function LoginPage() {
               )}
 
               <div className="space-y-1">
-                <Label className="text-xs font-medium text-muted-foreground">
+                <Label htmlFor="login-username" className="text-xs font-medium text-muted-foreground">
                   Username
                 </Label>
-                <Input
+                <Input id="login-username"
                   type="text"
                   autoComplete="username"
                   required
@@ -51,10 +53,10 @@ export function LoginPage() {
               </div>
 
               <div className="space-y-1">
-                <Label className="text-xs font-medium text-muted-foreground">
+                <Label htmlFor="login-password" className="text-xs font-medium text-muted-foreground">
                   Password
                 </Label>
-                <Input
+                <Input id="login-password"
                   type="password"
                   autoComplete="current-password"
                   required
@@ -69,13 +71,28 @@ export function LoginPage() {
               <Button
                 type="submit"
                 disabled={isLoading}
-                className="w-full bg-blue-600 hover:bg-blue-500 text-white"
+                className="w-full"
               >
                 {isLoading ? 'Signing in…' : 'Sign in'}
               </Button>
             </CardFooter>
           </form>
         </Card>
+
+        {IS_INSTALLED_APP && (server === null ? (
+          <p className="mt-4 text-center text-xs text-muted-foreground">
+            Server: {API_BASE}{' '}
+            <button className="text-blue-400 underline hover:text-blue-300" onClick={() => setServer(API_BASE)}>Change</button>
+          </p>
+        ) : (
+          <form className="mt-4 space-y-1" onSubmit={(e) => { e.preventDefault(); setServerAddress(server); }}>
+            <Label htmlFor="login-server" className="text-xs">Server address</Label>
+            <div className="flex gap-2">
+              <Input id="login-server" type="url" required value={server} onChange={(e) => setServer(e.target.value)} placeholder="http://192.168.1.10:5064" />
+              <Button type="submit" variant="outline">Save</Button>
+            </div>
+          </form>
+        ))}
       </div>
     </div>
   );

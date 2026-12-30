@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { InventoryItem } from '@enterprise-it/shared';
+import type { InventoryItem, TaskDto } from '@enterprise-it/shared';
 import { request } from '@/lib/api-client';
 import { useAuthStore } from '@/store/authStore';
 
@@ -9,6 +9,28 @@ export function useInventory() {
     queryKey: ['inventory'],
     queryFn: () => request<InventoryItem[]>('/api/inventory', {}, token),
     enabled: !!token,
+  });
+}
+
+/** Creates a task that moves the item to a PC, or takes it away with machineId null. */
+export function useMoveInventory() {
+  const token = useAuthStore((s) => s.token);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; machineId: string | null; reason?: string }) =>
+      request<TaskDto>(`/api/inventory/${id}/move`, { method: 'POST', body: JSON.stringify(body) }, token),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks'] }),
+  });
+}
+
+/** Sets the PC at once, without a task. Only for importing what already stands somewhere. */
+export function useAssignInventory() {
+  const token = useAuthStore((s) => s.token);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, machineId }: { id: string; machineId: string | null }) =>
+      request<void>(`/api/inventory/${id}/machine`, { method: 'PUT', body: JSON.stringify({ machineId }) }, token),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['inventory'] }),
   });
 }
 

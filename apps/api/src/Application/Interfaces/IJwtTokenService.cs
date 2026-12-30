@@ -4,6 +4,6 @@ namespace EnterpriseIT.Application.Interfaces;
 
 public interface IJwtTokenService
 {
-    string GenerateToken(User user);
+    string GenerateToken(User user, Guid sessionId, DateTimeOffset expiry);
     DateTimeOffset GetExpiry();
 }

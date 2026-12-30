@@ -1,3 +1,4 @@
+import { useDiscardGuard } from '@/components/ConfirmDialog';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -60,8 +61,12 @@ export function FormComposer({ employees, editing, isSaving, onSave, onCancel }:
   });
 
   // Populate from editing form
+  const loaded = useRef(false);
+  const startBody = useRef('<p></p>');
   useEffect(() => {
-    if (!editing || !editor) return;
+    // Once: a later refresh of the employee list must not overwrite what is being typed
+    if (!editing || !editor || loaded.current) return;
+    loaded.current = true;
 
     setSubjectType(editing.type as SubjectValue);
 
@@ -70,16 +75,25 @@ export function FormComposer({ employees, editing, isSaving, onSave, onCancel }:
       setCustomSubject(parsed.customSubject as string);
     }
     editor.commands.setContent(parsed.body as string ?? '');
+    startBody.current = editor.getHTML();
 
     if (Array.isArray(parsed.attachments)) {
       setAttachments(parsed.attachments as string[]);
     }
 
-    if (editing.employeeId) {
-      const emp = employees.find((e) => e.id === editing.employeeId);
-      if (emp) setSelectedEmployee(emp);
-    }
-  }, [editing, editor, employees]);
+  }, [editing, editor]);
+
+  useEffect(() => {
+    if (editing?.employeeId) setSelectedEmployee((chosen) => chosen ?? employees.find((e) => e.id === editing.employeeId) ?? null);
+  }, [editing, employees]);
+
+  const { requestClose, discardDialog } = useDiscardGuard(() => {
+    const before = editing ? tryParse(editing.payload) : {};
+    return (editor?.getHTML() ?? '<p></p>') !== startBody.current
+      || attachments.length !== ((before.attachments as string[] | undefined)?.length ?? 0)
+      || customSubject !== ((before.customSubject as string | undefined) ?? '')
+      || (selectedEmployee?.id ?? null) !== (editing?.employeeId ?? null);
+  }, onCancel);
 
   const filteredEmployees = employees.filter((e) =>
     !employeeSearch ||
@@ -201,14 +215,15 @@ export function FormComposer({ employees, editing, isSaving, onSave, onCancel }:
 
   return (
     <div className="flex flex-col h-full">
+      {discardDialog}
       {/* Header bar */}
       <div className="flex items-center justify-between mb-5">
-        <button onClick={onCancel} className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors">
+        <button onClick={requestClose} className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors">
           ← Back to Forms
         </button>
         <div className="flex items-center gap-2">
           {error && <span className="text-xs text-red-400">{error}</span>}
-          <button onClick={onCancel} className="px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 border border-slate-700 rounded-lg transition-colors">
+          <button onClick={requestClose} className="px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 border border-slate-700 rounded-lg transition-colors">
             Cancel
           </button>
           <button
@@ -252,7 +267,7 @@ export function FormComposer({ employees, editing, isSaving, onSave, onCancel }:
                       autoFocus
                       value={employeeSearch}
                       onChange={(e) => setEmployeeSearch(e.target.value)}
-                      placeholder="Search employees…"
+                      placeholder="Search employees…" aria-label="Search employees"
                       className="flex-1 text-xs bg-transparent outline-none text-slate-200 placeholder-slate-600"
                     />
                   </div>
@@ -332,7 +347,7 @@ export function FormComposer({ employees, editing, isSaving, onSave, onCancel }:
               autoFocus
               value={customSubject}
               onChange={(e) => setCustomSubject(e.target.value)}
-              placeholder="Enter custom subject…"
+              placeholder="Enter custom subject…" aria-label="Custom subject"
               className="flex-1 text-sm bg-transparent text-slate-200 placeholder-slate-600 outline-none border-b border-transparent focus:border-blue-500 pb-0.5 transition-colors"
             />
           )}

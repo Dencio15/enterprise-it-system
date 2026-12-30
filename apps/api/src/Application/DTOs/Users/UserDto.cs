@@ -5,6 +5,7 @@ public record UserDto(
     string Username,
     string Email,
     bool IsActive,
+    string Role,
     Guid? EmployeeId,
     string? EmployeeName,
     DateTimeOffset CreatedAt);

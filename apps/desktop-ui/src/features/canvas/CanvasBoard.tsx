@@ -1,13 +1,15 @@
+import { toast as placementToast } from 'sonner';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { request } from '@/lib/api-client';
 import { DndContext, DragOverlay, useDraggable, useDroppable, type DragEndEvent } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Monitor, Plus, Trash2, GripVertical, Cpu, MemoryStick, HardDrive,
-  ArrowUp, ArrowDown, User, ArrowLeftRight, ArrowUpDown, RotateCw,
+  ArrowUp, ArrowDown, ChevronDown, User, RotateCw, Ellipsis, Lock, LockOpen,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import type { CanvasData, CanvasDecoration, CanvasRoom, CanvasSlot, Machine, MachineStatus } from '@enterprise-it/shared';
+import type { CanvasData, CanvasDecoration, CanvasRoom, ChairSide, CanvasSlot, Machine, MachineStatus } from '@enterprise-it/shared';
 import { useMachineStore } from '@/store/machineStore';
 import { useMachineSubscription } from '@/features/machines/useMachineSubscription';
 import { useAuthStore } from '@/store/authStore';
@@ -15,12 +17,17 @@ import { AssignDialog } from './AssignDialog';
 import { UnassignDialog } from './UnassignDialog';
 import { AddTableDialog, type AddTableConfig } from './AddTableDialog';
 import { MachinePool } from './MachinePool';
+import { fitView, MIN_SCALE } from './fitView';
+import { DeskShape, type DeskState } from './DeskShape';
+import { FIXTURES, FIXTURE_GROUPS, FixtureShape, type FixtureType } from './fixtures';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { v4 as uuid } from 'uuid';
 
 // ── Layout constants ──────────────────────────────────────────────────────────
-const SLOT_W    = 96;
-const SLOT_H    = 78;
+const DESK      = { width: 96, height: 78 };
 const SLOT_GAP  = 8;
 const T_PAD     = 10;   // table inner padding
 const T_HEAD    = 32;   // table header height
@@ -29,24 +36,28 @@ const GRID      = 20;   // snap grid size in px
 const snap   = (v: number) => Math.round(v / GRID) * GRID;
 const snapUp = (v: number) => Math.ceil(v  / GRID) * GRID;
 
-function calcTableDims(count: number, orientation: 'horizontal' | 'vertical') {
+function calcTableDims(count: number, orientation: 'horizontal' | 'vertical', desk = DESK) {
   if (count === 0) return { width: snapUp(130), height: snapUp(T_HEAD + T_PAD * 2 + 24) };
   return orientation === 'horizontal'
-    ? { width:  snapUp(T_PAD * 2 + count * SLOT_W + Math.max(0, count - 1) * SLOT_GAP),
-        height: snapUp(T_HEAD + T_PAD * 2 + SLOT_H) }
-    : { width:  snapUp(T_PAD * 2 + SLOT_W),
-        height: snapUp(T_HEAD + T_PAD + count * SLOT_H + Math.max(0, count - 1) * SLOT_GAP + T_PAD) };
+    ? { width:  snapUp(T_PAD * 2 + count * desk.width + Math.max(0, count - 1) * SLOT_GAP),
+        height: snapUp(T_HEAD + T_PAD * 2 + desk.height) }
+    : { width:  snapUp(T_PAD * 2 + desk.width),
+        height: snapUp(T_HEAD + T_PAD + count * desk.height + Math.max(0, count - 1) * SLOT_GAP + T_PAD) };
 }
 
-function calcSlotPositions(count: number, orientation: 'horizontal' | 'vertical') {
+function calcSlotPositions(count: number, orientation: 'horizontal' | 'vertical', desk = DESK) {
   return Array.from({ length: count }, (_, i) => ({
-    x: orientation === 'horizontal' ? T_PAD + i * (SLOT_W + SLOT_GAP) : T_PAD,
-    y: orientation === 'vertical'   ? T_PAD + i * (SLOT_H + SLOT_GAP) : T_PAD,
+    x: orientation === 'horizontal' ? T_PAD + i * (desk.width + SLOT_GAP) : T_PAD,
+    y: orientation === 'vertical'   ? T_PAD + i * (desk.height + SLOT_GAP) : T_PAD,
   }));
 }
 
-function reflowSlots(slots: CanvasSlot[], orientation: 'horizontal' | 'vertical'): CanvasSlot[] {
-  const positions = calcSlotPositions(slots.length, orientation);
+function defaultChairs(orientation: 'horizontal' | 'vertical'): ChairSide {
+  return orientation === 'horizontal' ? 'bottom' : 'left';
+}
+
+function reflowSlots(slots: CanvasSlot[], orientation: 'horizontal' | 'vertical', desk = DESK): CanvasSlot[] {
+  const positions = calcSlotPositions(slots.length, orientation, desk);
   return slots.map((s, i) => ({ ...s, x: positions[i].x, y: positions[i].y }));
 }
 
@@ -59,6 +70,8 @@ interface Props {
   onSave: (newData: CanvasData) => void;
   onAssigned?: (hostname: string, roomName: string, action?: 'assign' | 'unassign') => void;
   globalPlacedIds?: Set<string>;
+  /** Jump to this PC and make it glow. */
+  findMachineId?: string | null;
 }
 
 interface PendingAssign {
@@ -69,7 +82,7 @@ interface PendingAssign {
 }
 
 // ── CanvasBoard ───────────────────────────────────────────────────────────────
-export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAssigned, globalPlacedIds }: Props) {
+export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAssigned, globalPlacedIds, findMachineId }: Props) {
   const token = useAuthStore((s) => s.token);
   const qc    = useQueryClient();
 
@@ -86,7 +99,6 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
   const [scale, setScale]     = useState(1);
   const [pan, setPan]         = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
-  const panStart = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
 
   const [pendingAssign, setPendingAssign]   = useState<PendingAssign | null>(null);
@@ -96,6 +108,8 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
   const [activeMachine, setActiveMachine] = useState<Machine | null>(null);
   const [slotError, setSlotError]         = useState<{ roomId: string; slotId: string } | null>(null);
   const [showAddDialog, setShowAddDialog] = useState(false);
+  const [buildingLocked, setBuildingLocked] = useState(true);
+  const [deleteTarget, setDeleteTarget]   = useState<CanvasRoom | null>(null);
 
   const saveRooms = (newRooms: CanvasRoom[]) =>
     onSave({ rooms: newRooms, decorations: decorationsRef.current });
@@ -116,23 +130,81 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
   ]);
 
   // ── Zoom / pan ──────────────────────────────────────────────────────────────
-  const onWheel = useCallback((e: React.WheelEvent) => {
-    e.preventDefault();
-    setScale((s) => Math.min(3, Math.max(0.25, s - e.deltaY * 0.001)));
+  // Refs, because zooming needs the newest scale and pan together
+  const viewRef = useRef({ scale, pan });
+  viewRef.current = { scale, pan };
+
+  /** Zooms while the point (x, y) of the board stays where it is. Without a point: the middle. */
+  const zoomAt = useCallback((factor: number, x?: number, y?: number) => {
+    const board = boardRef.current;
+    if (!board) return;
+    const { scale: from, pan: at } = viewRef.current;
+    const to = Math.min(3, Math.max(MIN_SCALE, from * factor));
+    const cx = x ?? board.clientWidth / 2, cy = y ?? board.clientHeight / 2;
+    const next = { scale: to, pan: { x: cx - (cx - at.x) * (to / from), y: cy - (cy - at.y) * (to / from) } };
+    viewRef.current = next;
+    setScale(next.scale);
+    setPan(next.pan);
   }, []);
 
-  function onMouseDown(e: React.MouseEvent) {
-    if (e.button === 1 || e.altKey) {
+  // React's own wheel handler cannot stop the page from scrolling
+  useEffect(() => {
+    const board = boardRef.current;
+    if (!board) return;
+    const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      const box = board.getBoundingClientRect();
+      zoomAt(Math.exp(-e.deltaY * 0.0012), e.clientX - box.left, e.clientY - box.top);
+    };
+    board.addEventListener('wheel', onWheel, { passive: false });
+    return () => board.removeEventListener('wheel', onWheel);
+  }, [zoomAt]);
+
+  const justPanned = useRef(false);
+  function onMouseDown(e: React.MouseEvent) {
+    const forced = e.button === 1 || e.altKey;
+    // Drag empty space to move around; buttons, and tables while managing, keep their own drag
+    if (!forced && (e.button !== 0 || (e.target as Element).closest('button, input, [data-no-pan]'))) return;
+    if (forced) e.preventDefault();
+    const { pan: from } = viewRef.current;
+    const sx = e.clientX, sy = e.clientY;
+    justPanned.current = false;
+    const onMove = (ev: MouseEvent) => {
+      if (!justPanned.current && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
+      justPanned.current = true;
       setIsPanning(true);
-      panStart.current = { x: e.clientX, y: e.clientY, ox: pan.x, oy: pan.y };
+      setPan({ x: from.x + ev.clientX - sx, y: from.y + ev.clientY - sy });
+    };
+    const onUp = () => {
+      setIsPanning(false);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
+  useEffect(() => {
+    const board = boardRef.current;
+    if (!board || !findMachineId) return;
+    for (const room of roomsRef.current) {
+      const slot = room.slots.find((s) => s.machineId?.endsWith(findMachineId));
+      if (!slot) continue;
+      const desk = room.desk ?? DESK;
+      setScale(1);
+      setPan({ x: board.clientWidth / 2 - room.x - slot.x - desk.width / 2, y: board.clientHeight / 2 - room.y - T_HEAD - slot.y - desk.height / 2 });
+      return;
     }
+  }, [findMachineId]);
+
+  function fitToScreen() {
+    const board = boardRef.current;
+    if (!board) return;
+    // 40px at the bottom stays free for the zoom bar
+    const fit = fitView([...rooms, ...decorations], board.clientWidth, board.clientHeight - 40);
+    setScale(fit.scale);
+    setPan(fit.pan);
   }
-  function onMouseMove(e: React.MouseEvent) {
-    if (!isPanning || !panStart.current) return;
-    setPan({ x: panStart.current.ox + e.clientX - panStart.current.x, y: panStart.current.oy + e.clientY - panStart.current.y });
-  }
-  function onMouseUp() { setIsPanning(false); panStart.current = null; }
 
   // ── Table drag ──────────────────────────────────────────────────────────────
   function startTableDrag(e: React.MouseEvent, room: CanvasRoom) {
@@ -160,14 +232,21 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
     const slots: CanvasSlot[] = positions.map((p) => ({ id: uuid(), x: p.x, y: p.y, machineId: null }));
     const r: CanvasRoom = {
       id: uuid(), name: cfg.name,
-      x: snap(60 + Math.random() * 60), y: snap(60 + Math.random() * 60),
+      ...viewCenter(width, height),
       width, height, color: cfg.color,
-      slots, orientation: cfg.orientation,
+      slots, orientation: cfg.orientation, chairs: defaultChairs(cfg.orientation),
     };
     const next = [...rooms, r];
     setRooms(next);
     saveRooms(next);
     setShowAddDialog(false);
+  }
+
+  function nextTableName() {
+    const names = new Set(rooms.map((r) => r.name));
+    let n = 1;
+    while (names.has(`Table ${n}`)) n++;
+    return `Table ${n}`;
   }
 
   function deleteTable(id: string) {
@@ -186,12 +265,18 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
     const room = rooms.find((r) => r.id === roomId)!;
     const orientation = room.orientation ?? 'horizontal';
     const newCount = room.slots.length + 1;
-    const positions = calcSlotPositions(newCount, orientation);
-    const { width, height } = calcTableDims(newCount, orientation);
+    const positions = calcSlotPositions(newCount, orientation, room.desk);
+    const { width, height } = calcTableDims(newCount, orientation, room.desk);
     const newSlot: CanvasSlot = { id: uuid(), ...positions[newCount - 1], machineId: null };
     const updatedSlots = room.slots.map((s, i) => ({ ...s, ...positions[i] }));
     updatedSlots.push(newSlot);
     const next = rooms.map((r) => r.id === roomId ? { ...r, slots: updatedSlots, width, height } : r);
+    setRooms(next);
+    saveRooms(next);
+  }
+
+  function updateTable(id: string, patch: Partial<CanvasRoom>) {
+    const next = rooms.map((r) => r.id === id ? { ...r, ...patch } : r);
     setRooms(next);
     saveRooms(next);
   }
@@ -206,8 +291,8 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
     }
     const orientation = room.orientation ?? 'horizontal';
     const remaining   = room.slots.filter((s) => s.id !== slotId);
-    const reflowed    = reflowSlots(remaining, orientation);
-    const { width, height } = calcTableDims(reflowed.length, orientation);
+    const reflowed    = reflowSlots(remaining, orientation, room.desk);
+    const { width, height } = calcTableDims(reflowed.length, orientation, room.desk);
     const next = rooms.map((r) => r.id === roomId ? { ...r, slots: reflowed, width, height } : r);
     setRooms(next);
     saveRooms(next);
@@ -217,10 +302,11 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
     const room = rooms.find((r) => r.id === roomId)!;
     const next_orientation: 'horizontal' | 'vertical' =
       (room.orientation ?? 'horizontal') === 'horizontal' ? 'vertical' : 'horizontal';
-    const reflowed = reflowSlots(room.slots, next_orientation);
-    const { width, height } = calcTableDims(reflowed.length, next_orientation);
+    const desk = room.desk && { width: room.desk.height, height: room.desk.width };
+    const reflowed = reflowSlots(room.slots, next_orientation, desk);
+    const { width, height } = calcTableDims(reflowed.length, next_orientation, desk);
     const next = rooms.map((r) => r.id === roomId
-      ? { ...r, orientation: next_orientation, slots: reflowed, width, height }
+      ? { ...r, orientation: next_orientation, slots: reflowed, width, height, desk, chairs: r.chairs && defaultChairs(next_orientation) }
       : r
     );
     setRooms(next);
@@ -228,26 +314,25 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
   }
 
   // ── Decorations ────────────────────────���───────────────────────────��────────
-  function addWall() {
-    const dec: CanvasDecoration = {
-      id: uuid(), type: 'wall',
-      x: snap(80 + Math.random() * 60), y: snap(80 + Math.random() * 60),
-      width: snapUp(200), height: GRID,
-      color: '#475569',
+  /** Middle of what is on screen, so new items show up where the user is looking. */
+  function viewCenter(width: number, height: number) {
+    const board = boardRef.current;
+    return {
+      x: snap(((board?.clientWidth  ?? 0) / 2 - pan.x) / scale - width  / 2),
+      y: snap(((board?.clientHeight ?? 0) / 2 - pan.y) / scale - height / 2),
     };
-    const next = [...decorations, dec];
+  }
+
+  function addDecoration(type: FixtureType) {
+    setBuildingLocked(false);
+    const { width, height, color, label } = FIXTURES[type];
+    const next = [...decorations, { id: uuid(), type, ...viewCenter(width, height), width, height, color, label }];
     setDecorations(next);
     saveDecos(next);
   }
 
-  function addPillar() {
-    const dec: CanvasDecoration = {
-      id: uuid(), type: 'pillar',
-      x: snap(80 + Math.random() * 60), y: snap(80 + Math.random() * 60),
-      width: GRID * 2, height: GRID * 2,
-      color: '#334155',
-    };
-    const next = [...decorations, dec];
+  function renameDecoration(id: string, label: string) {
+    const next = decorations.map((d) => d.id === id ? { ...d, label } : d);
     setDecorations(next);
     saveDecos(next);
   }
@@ -268,7 +353,9 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
         : d));
     };
     const onUp = () => {
-      saveDecos(decorationsRef.current);
+      // A plain click must not save: a double-click to rename would save three times and conflict
+      const now = decorationsRef.current.find((d) => d.id === dec.id);
+      if (now && (now.x !== dx || now.y !== dy)) saveDecos(decorationsRef.current);
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
@@ -497,12 +584,11 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
               : 'none',
             backgroundSize: `${GRID * scale}px ${GRID * scale}px`,
             backgroundPosition: `${pan.x % (GRID * scale)}px ${pan.y % (GRID * scale)}px`,
-            cursor: isPanning ? 'grabbing' : 'default',
+            cursor: isPanning ? 'grabbing' : 'grab',
           }}
-          onWheel={onWheel}
           onMouseDown={onMouseDown}
-          onMouseMove={onMouseMove}
-          onMouseUp={onMouseUp}
+          // The click that ends a drag must not open the PC under the mouse
+          onClickCapture={(e) => { if (justPanned.current) { justPanned.current = false; e.stopPropagation(); } }}
         >
           <div style={{ transform: `translate(${pan.x}px,${pan.y}px) scale(${scale})`, transformOrigin: '0 0', position: 'absolute', top: 0, left: 0 }}>
             {/* Decorations render below tables */}
@@ -510,9 +596,10 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
               <DecorationBox
                 key={dec.id}
                 dec={dec}
-                manageMode={manageMode}
+                manageMode={manageMode && !buildingLocked}
                 onDrag={(e) => startDecorationDrag(e, dec)}
                 onDelete={() => deleteDecoration(dec.id)}
+                onRename={(label) => renameDecoration(dec.id, label)}
                 onResizeStart={(e, handle) => startDecorationResize(e, dec, handle)}
                 onRotateStart={(e) => startDecorationRotate(e, dec)}
               />
@@ -524,21 +611,25 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
                 machineMap={machineMap}
                 manageMode={manageMode}
                 slotError={slotError}
+                findMachineId={findMachineId}
                 onDragHeader={(e) => startTableDrag(e, room)}
                 onRename={(name) => renameTable(room.id, name)}
-                onDelete={() => deleteTable(room.id)}
+                onDelete={() => room.slots.some((s) => s.machineId)
+                  ? placementToast.error('Finish open moves and unassign all PCs before deleting this table.')
+                  : setDeleteTarget(room)}
                 onAddSlot={() => addSlot(room.id)}
                 onDeleteSlot={(sid) => deleteSlot(room.id, sid)}
                 onToggleOrientation={() => toggleOrientation(room.id)}
+                onUpdate={(patch) => updateTable(room.id, patch)}
               />
             ))}
           </div>
 
           {rooms.length === 0 && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="text-center text-slate-600">
+              <div className="text-center text-slate-400">
                 <Monitor size={40} className="mx-auto mb-3 opacity-30" />
-                <p className="text-sm">{manageMode ? 'Click "+ Add Table" to build your floor plan' : 'Enable Manage mode to add tables'}</p>
+                <p className="text-sm">{manageMode ? 'Click "+ Add table" to build your floor plan' : 'Enable Manage mode to add tables'}</p>
               </div>
             </div>
           )}
@@ -549,29 +640,39 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
                 onClick={() => setShowAddDialog(true)}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-300 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 rounded-lg backdrop-blur-sm transition-colors"
               >
-                <Plus size={12} /> Add Table
+                <Plus size={12} /> Add table
               </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-300 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 rounded-lg transition-colors">
+                  <Plus size={12} /> Add item <ChevronDown size={12} />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="w-52">
+                  {FIXTURE_GROUPS.map((g) => (
+                    <DropdownMenuGroup key={g.name}>
+                      <DropdownMenuLabel>{g.name}</DropdownMenuLabel>
+                      {g.types.map((type) => (
+                        <DropdownMenuItem key={type} onSelect={() => addDecoration(type)}>{FIXTURES[type].name}</DropdownMenuItem>
+                      ))}
+                    </DropdownMenuGroup>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
               <button
-                onClick={addWall}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-400 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 rounded-lg backdrop-blur-sm transition-colors"
-                title="Add wall segment"
+                aria-pressed={!buildingLocked}
+                onClick={() => setBuildingLocked((v) => !v)}
+                title="Walls, doors and other items only move while unlocked"
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs border rounded-lg transition-colors ${buildingLocked ? 'text-slate-300 bg-slate-800/90 hover:bg-slate-700 border-slate-600/60' : 'text-white bg-blue-600 hover:bg-blue-500 border-blue-500'}`}
               >
-                <Plus size={12} /> Wall
-              </button>
-              <button
-                onClick={addPillar}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-400 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 rounded-lg backdrop-blur-sm transition-colors"
-                title="Add pillar"
-              >
-                <Plus size={12} /> Pillar
+                {buildingLocked ? <Lock size={12} /> : <LockOpen size={12} />} {buildingLocked ? 'Building locked' : 'Building unlocked'}
               </button>
             </div>
           )}
 
           <div className="absolute flex items-center overflow-hidden text-xs border rounded-lg bottom-4 left-4 bg-slate-800/90 border-slate-700/50 backdrop-blur-sm">
-            <button onClick={() => setScale((s) => Math.min(3, s + 0.1))} className="px-3 py-2 transition-colors hover:bg-slate-700/50 text-slate-400">+</button>
-            <span className="text-slate-500 px-2 min-w-[3rem] text-center">{Math.round(scale * 100)}%</span>
-            <button onClick={() => setScale((s) => Math.max(0.25, s - 0.1))} className="px-3 py-2 transition-colors hover:bg-slate-700/50 text-slate-400">−</button>
+            <button aria-label="Zoom in" onClick={() => zoomAt(1.2)} className="px-3 py-2 transition-colors hover:bg-slate-700/50 text-slate-400">+</button>
+            <span className="text-slate-300 px-2 min-w-[3rem] text-center tabular-nums">{Math.round(scale * 100)}%</span>
+            <button aria-label="Zoom out" onClick={() => zoomAt(1 / 1.2)} className="px-3 py-2 transition-colors hover:bg-slate-700/50 text-slate-400">−</button>
+            <button onClick={fitToScreen} className="px-3 py-2 transition-colors border-l hover:bg-slate-700/50 text-slate-300 border-slate-700/50">Fit to screen</button>
             <button onClick={() => { setScale(1); setPan({ x: 0, y: 0 }); }} className="px-3 py-2 transition-colors border-l hover:bg-slate-700/50 text-slate-400 border-slate-700/50">Reset</button>
           </div>
         </div>
@@ -607,8 +708,12 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
           onCancel={() => setPendingUnassign(null)}
         />
       )}
+      <ConfirmDialog open={!!deleteTarget} onClose={() => setDeleteTarget(null)} title={`Delete ${deleteTarget?.name}?`} action="Delete table" onConfirm={() => deleteTable(deleteTarget!.id)}>
+        You can bring it back with Undo.
+      </ConfirmDialog>
       {showAddDialog && (
         <AddTableDialog
+          defaultName={nextTableName()}
           onAdd={addTable}
           onCancel={() => setShowAddDialog(false)}
         />
@@ -630,15 +735,20 @@ const RESIZE_HANDLES = [
   { id: 'sw', cursor: 'nesw-resize', style: { bottom: -5, left: -5  } },
 ] as const;
 
-function DecorationBox({ dec, manageMode, onDrag, onDelete, onResizeStart, onRotateStart }: {
+function DecorationBox({ dec, manageMode, onDrag, onDelete, onRename, onResizeStart, onRotateStart }: {
   dec: CanvasDecoration; manageMode: boolean;
   onDrag: (e: React.MouseEvent) => void;
   onDelete: () => void;
+  onRename: (label: string) => void;
   onResizeStart: (e: React.MouseEvent, handle: string) => void;
   onRotateStart: (e: React.MouseEvent) => void;
 }) {
-  const isPillar = dec.type === 'pillar';
+  const [editing, setEditing] = useState(false);
   const rotation = dec.rotation ?? 0;
+  const fixtureName = FIXTURES[dec.type]?.name ?? 'Item';
+  const canRename = manageMode && FIXTURES[dec.type]?.label !== undefined;
+  // Room names scale with their box, so resizing the box resizes the text
+  const fontSize = dec.type === 'label' ? dec.height * 0.6 : Math.min(24, dec.height * 0.5);
 
   return (
     <div
@@ -650,26 +760,27 @@ function DecorationBox({ dec, manageMode, onDrag, onDelete, onResizeStart, onRot
         transformOrigin: 'center center',
       }}
       className="group"
+      data-no-pan={manageMode || undefined}
+      title={canRename ? 'Double-click to change the text' : undefined}
       onMouseDown={manageMode ? onDrag : undefined}
+      onDoubleClick={canRename ? () => setEditing(true) : undefined}
     >
-      {/* Visual fill */}
-      {isPillar ? (
-        <div
-          className="flex items-center justify-center w-full h-full rounded"
-          style={{ backgroundColor: dec.color ?? '#334155', border: '1px solid rgba(148,163,184,0.2)', cursor: manageMode ? 'grab' : 'default' }}
-        >
-          <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: 'rgba(0,0,0,0.25)', border: '1px solid rgba(148,163,184,0.15)' }} />
-        </div>
-      ) : (
-        <div
-          className="w-full h-full rounded-sm"
-          style={{
-            backgroundColor: dec.color ?? '#475569',
-            backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(0,0,0,0.18) 3px, rgba(0,0,0,0.18) 4px)',
-            border: '1px solid rgba(148,163,184,0.15)',
-            cursor: manageMode ? 'grab' : 'default',
-          }}
+      <div className={`w-full h-full ${manageMode ? 'cursor-grab' : ''}`}>
+        <FixtureShape dec={dec} />
+      </div>
+      {editing ? (
+        <input
+          autoFocus defaultValue={dec.label ?? ''} aria-label={`${fixtureName} text`}
+          onMouseDown={(e) => e.stopPropagation()}
+          onBlur={(e) => { setEditing(false); if (e.target.value.trim() !== (dec.label ?? '')) onRename(e.target.value.trim()); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEditing(false); }}
+          className="absolute inset-0 z-30 text-center border border-blue-400 rounded outline-none bg-slate-900 text-slate-100"
+          style={{ fontSize }}
         />
+      ) : dec.label && (
+        <span className="absolute inset-0 flex items-center justify-center font-medium leading-none pointer-events-none whitespace-nowrap text-slate-300" style={{ fontSize }}>
+          {dec.label}
+        </span>
       )}
 
       {manageMode && (
@@ -706,14 +817,15 @@ function DecorationBox({ dec, manageMode, onDrag, onDelete, onResizeStart, onRot
           <button
             onMouseDown={(e) => e.stopPropagation()}
             onClick={onDelete}
-            className="absolute z-30 flex items-center justify-center w-4 h-4 transition-opacity bg-red-600 rounded-full opacity-0 -top-2 -right-2 group-hover:opacity-100 hover:bg-red-500"
+            aria-label={`Delete ${fixtureName.toLowerCase()}`}
+            className="absolute z-30 flex items-center justify-center w-6 h-6 transition-opacity bg-red-600 focus-visible:opacity-100 rounded-full opacity-0 -top-2 -right-2 group-hover:opacity-100 hover:bg-red-500"
           >
-            <Trash2 size={7} className="text-white" />
+            <Trash2 size={12} className="text-white" />
           </button>
 
           {/* Rotation angle label */}
           {rotation % 360 !== 0 && (
-            <div className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-[8px] text-blue-400 font-mono opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap">
+            <div className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-xs text-blue-400 font-mono opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap">
               {((rotation % 360) + 360) % 360}°
             </div>
           )}
@@ -726,19 +838,27 @@ function DecorationBox({ dec, manageMode, onDrag, onDelete, onResizeStart, onRot
 // ── TableBox ──────────────────────────────────────────────────────────────────
 
 function TableBox({
-  room, machineMap, manageMode, slotError,
-  onDragHeader, onRename, onDelete, onAddSlot, onDeleteSlot, onToggleOrientation,
+  room, machineMap, manageMode, slotError, findMachineId,
+  onDragHeader, onRename, onDelete, onAddSlot, onDeleteSlot, onToggleOrientation, onUpdate,
 }: {
   room: CanvasRoom; machineMap: Record<string, Machine>; manageMode: boolean;
   slotError: { roomId: string; slotId: string } | null;
+  findMachineId?: string | null;
   onDragHeader: (e: React.MouseEvent) => void;
   onRename: (name: string) => void; onDelete: () => void;
   onAddSlot: () => void; onDeleteSlot: (id: string) => void;
   onToggleOrientation: () => void;
+  onUpdate: (patch: Partial<CanvasRoom>) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [nameVal, setNameVal] = useState(room.name);
   const orientation = room.orientation ?? 'horizontal';
+  const rotation = room.rotation ?? 0;
+
+  function moveChairs() {
+    const opposite: Record<ChairSide, ChairSide> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+    onUpdate({ chairs: room.chairs ? opposite[room.chairs] : defaultChairs(orientation) });
+  }
 
   function commitRename() {
     setEditing(false);
@@ -748,23 +868,22 @@ function TableBox({
 
   return (
     <div
-      style={{ position: 'absolute', left: room.x, top: room.y, width: room.width, height: room.height }}
+      style={{ position: 'absolute', left: room.x, top: room.y, width: room.width, height: room.height, transform: rotation ? `rotate(${rotation}deg)` : undefined }}
       className="overflow-visible rounded-xl"
+      data-no-pan={manageMode || undefined}
     >
-      {/* Background */}
-      <div style={{ backgroundColor: room.color, borderRadius: '0.75rem', inset: 0, position: 'absolute', opacity: 0.3 }} />
-      <div style={{ borderRadius: '0.75rem', inset: 0, position: 'absolute', border: '1px solid rgba(100,116,139,0.4)' }} />
+      {manageMode && <div className="absolute inset-0 border border-dashed rounded-xl border-slate-500/50" />}
 
       {/* Header */}
       <div
         onMouseDown={manageMode ? onDragHeader : undefined}
-        className={`relative flex items-center gap-1.5 px-2.5 py-1.5 border-b border-slate-600/30 ${manageMode ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        className={`relative z-10 flex items-center gap-1 px-2.5 py-1.5 ${manageMode ? 'cursor-grab active:cursor-grabbing' : ''}`}
         style={{ height: T_HEAD }}
       >
         {manageMode && <GripVertical size={11} className="text-slate-500 shrink-0" />}
         {editing ? (
           <input
-            autoFocus value={nameVal}
+            autoFocus value={nameVal} aria-label="Table name"
             onChange={(e) => setNameVal(e.target.value)}
             onBlur={commitRename}
             onKeyDown={(e) => { if (e.key === 'Enter') commitRename(); if (e.key === 'Escape') { setEditing(false); setNameVal(room.name); } }}
@@ -774,22 +893,28 @@ function TableBox({
         ) : (
           <span
             className={`flex-1 text-xs font-semibold text-slate-200 truncate ${manageMode ? 'cursor-text' : ''}`}
+            title={room.name}
             onDoubleClick={manageMode ? () => setEditing(true) : undefined}
           >
             {room.name}
           </span>
         )}
         {manageMode && (
-          <div className="flex items-center gap-1" onMouseDown={(e) => e.stopPropagation()}>
-            <button
-              onClick={onToggleOrientation}
-              title={orientation === 'horizontal' ? 'Switch to vertical' : 'Switch to horizontal'}
-              className="p-0.5 text-slate-500 hover:text-blue-400 transition-colors"
-            >
-              {orientation === 'horizontal' ? <ArrowUpDown size={11} /> : <ArrowLeftRight size={11} />}
-            </button>
-            <button onClick={onAddSlot} title="Add slot" className="p-0.5 text-slate-500 hover:text-emerald-400 transition-colors"><Plus size={11} /></button>
-            <button onClick={onDelete} title="Delete table" className="p-0.5 text-slate-500 hover:text-red-400 transition-colors"><Trash2 size={11} /></button>
+          <div onMouseDown={(e) => e.stopPropagation()}>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger aria-label={`Options for ${room.name}`} className="flex items-center justify-center w-6 h-6 rounded text-slate-300 hover:bg-slate-700">
+                <Ellipsis size={16} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem onSelect={onAddSlot}>Add a desk</DropdownMenuItem>
+                <DropdownMenuItem onSelect={moveChairs}>{room.chairs ? 'Move chairs to other side' : 'Show chairs'}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={onToggleOrientation}>{orientation === 'horizontal' ? 'Make vertical' : 'Make horizontal'}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onUpdate({ rotation: (rotation + 15) % 360 })}>Turn right 15°</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onUpdate({ rotation: (rotation - 15) % 360 })}>Turn left 15°</DropdownMenuItem>
+                {rotation !== 0 && <DropdownMenuItem onSelect={() => onUpdate({ rotation: 0 })}>Set straight</DropdownMenuItem>}
+                <DropdownMenuItem variant="destructive" onSelect={onDelete}>Delete table</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         )}
       </div>
@@ -804,7 +929,11 @@ function TableBox({
               key={slot.id}
               slot={slot}
               roomId={room.id}
+              color={room.color}
+              chairs={room.chairs}
+              desk={room.desk ?? DESK}
               machine={realId ? machineMap[realId] : undefined}
+              found={!!findMachineId && realId === findMachineId}
               isPending={rawId?.startsWith('pending:') && !rawId.startsWith('pending-out:') ? true : false}
               isPendingOut={rawId?.startsWith('pending-out:') ?? false}
               manageMode={manageMode}
@@ -820,8 +949,8 @@ function TableBox({
 
 // ── SlotBox ───────────────────────────────────────────────────────────────────
 
-function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, hasError, onDelete }: {
-  slot: CanvasSlot; roomId: string; machine?: Machine; isPending: boolean; isPendingOut: boolean;
+function SlotBox({ found, slot, roomId, color, chairs, desk, machine, isPending, isPendingOut, manageMode, hasError, onDelete }: {
+  found: boolean; slot: CanvasSlot; roomId: string; color: string; chairs?: ChairSide; desk: typeof DESK; machine?: Machine; isPending: boolean; isPendingOut: boolean;
   manageMode: boolean; hasError: boolean; onDelete: () => void;
 }) {
   const navigate    = useNavigate();
@@ -843,8 +972,6 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
     data: { type: 'slot', sourceRoomId: roomId, sourceSlotId: slot.id },
   });
 
-  const cpu = liveMetrics?.cpuPct ?? null;
-  const ram = liveMetrics?.ramPct ?? null;
   const statusDot = status === 'Online' ? 'bg-emerald-400 shadow-[0_0_4px_#34d399]' : status === 'Pending' ? 'bg-amber-400' : 'bg-slate-600';
   const isOnline  = status === 'Online';
 
@@ -852,89 +979,74 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
     return (
       <div
         ref={setNodeRef}
-        style={{ position: 'absolute', left: slot.x, top: slot.y, width: SLOT_W, height: SLOT_H }}
-        className={`rounded-lg border-2 border-dashed transition-all flex flex-col items-center justify-center gap-1 group
-          ${isOver ? 'border-blue-400 bg-blue-500/10 scale-105' : 'border-slate-700/60 bg-slate-900/30 hover:border-slate-600'}`}
+        style={{ position: 'absolute', left: slot.x, top: slot.y, ...desk }}
+        className="flex items-center justify-center group"
       >
-        <div className="flex items-center justify-center w-6 h-6 border border-dashed rounded border-slate-600">
-          <Plus size={10} className="text-slate-600" />
-        </div>
-        <span className="text-[9px] text-slate-700">Empty</span>
+        <DeskShape side={chairs} desk={desk} color={color} state="empty" highlight={isOver} />
+        <span className="relative text-xs text-slate-400">Empty</span>
         {hasError && (
-          <span className="absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-red-400 bg-slate-900 border border-red-700/40 rounded px-1.5 py-0.5 z-20">
+          <span className="absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs text-red-400 bg-slate-900 border border-red-700/40 rounded px-1.5 py-0.5 z-20">
             Cannot delete occupied slot
           </span>
         )}
         {manageMode && (
           <button
             onClick={onDelete}
-            className="absolute z-10 flex items-center justify-center w-4 h-4 transition-opacity bg-red-600 rounded-full opacity-0 -top-2 -right-2 group-hover:opacity-100"
+            aria-label="Delete empty slot"
+            className="absolute z-10 flex items-center justify-center w-6 h-6 transition-opacity bg-red-600 focus-visible:opacity-100 rounded-full opacity-0 -top-2 -right-2 group-hover:opacity-100"
           >
-            <Trash2 size={7} className="text-white" />
+            <Trash2 size={12} className="text-white" />
           </button>
         )}
       </div>
     );
   }
 
-  const cpuColor = cpu == null ? '#475569' : cpu > 80 ? '#f87171' : cpu > 60 ? '#fbbf24' : '#34d399';
-  const ramColor = ram == null ? '#475569' : ram > 80 ? '#f87171' : ram > 60 ? '#fbbf24' : '#60a5fa';
+  const deskState: DeskState = isLocked || status === 'Pending' ? 'pending' : isOnline ? 'online' : 'offline';
+  // Keeps the text off the screens, which stand opposite the chair
+  const textInset = { top: 'pb-5', bottom: 'pt-5', left: 'pr-5', right: 'pl-5' }[chairs ?? 'bottom'];
+  const label = isPending ? 'Assigning…' : isPendingOut ? 'Moving…' : status;
+  const labelColor = isLocked || status === 'Pending' ? 'text-amber-400' : isOnline ? 'text-emerald-400' : 'text-slate-400';
+  const openDetail = () => navigate(`/machines/${machine.id}`);
 
   return (
-    <HoverCard openDelay={400} closeDelay={100}>
+    // Closed in manage mode, where it would hang over drags and the assign dialog
+    <HoverCard openDelay={400} closeDelay={100} open={manageMode ? false : undefined}>
       <HoverCardTrigger asChild>
         <div
           ref={setNodeRef}
-          style={{ position: 'absolute', left: slot.x, top: slot.y, width: SLOT_W, height: SLOT_H }}
-          className="cursor-default group"
+          style={{ position: 'absolute', left: slot.x, top: slot.y, ...desk }}
+          className={`group rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring ${found ? 'ring-4 ring-yellow-300 motion-safe:animate-pulse' : ''} ${manageMode ? '' : 'cursor-pointer'}`}
+          {...(manageMode ? {} : {
+            role: 'link',
+            tabIndex: 0,
+            'aria-label': `${machine.hostname}, ${label}`,
+            onClick: openDetail,
+            onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter') openDetail(); },
+          })}
         >
           {/* Monitor bezel — drag handle in manage mode */}
           <div
             ref={setDragRef}
-            className={`w-full h-full rounded-lg border-2 flex flex-col overflow-hidden transition-all
-              ${isOver ? 'border-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.4)]' : isLocked ? 'border-amber-700/60' : 'border-slate-600 hover:border-slate-500'}
-              ${manageMode && !isLocked ? 'cursor-grab active:cursor-grabbing' : ''}`}
-            style={{ backgroundColor: '#0f172a', opacity: isDragging ? 0.35 : 1 }}
+            className={`relative w-full h-full ${textInset} ${manageMode && !isLocked ? 'cursor-grab active:cursor-grabbing' : ''}`}
+            style={{ opacity: isDragging ? 0.35 : 1 }}
             {...(manageMode && machine && !isPending ? { ...dragAttrs, ...dragListeners } : {})}
           >
-            {/* Screen top bar */}
-            <div className="flex items-center gap-1 px-1.5 pt-1 pb-0.5 bg-slate-900/60">
-              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDot} ${isOnline ? 'animate-pulse' : ''}`} />
-              <span className="text-[8px] font-mono text-slate-400 truncate flex-1 leading-none">{machine.hostname.slice(0, 11)}</span>
-            </div>
-
-            {/* Metrics */}
-            <div className="flex-1 px-1.5 pb-1.5 flex flex-col justify-end gap-0.5">
-              <div className="space-y-px">
-                <div className="flex justify-between">
-                  <span className="text-[7px] text-slate-500">CPU</span>
-                  <span className="text-[7px] font-mono" style={{ color: cpuColor }}>{cpu != null ? `${cpu}%` : '—'}</span>
-                </div>
-                <div className="h-[3px] bg-slate-800 rounded-full overflow-hidden">
-                  <div className="h-full transition-all rounded-full" style={{ width: `${cpu ?? 0}%`, backgroundColor: cpuColor }} />
-                </div>
-              </div>
-              <div className="space-y-px">
-                <div className="flex justify-between">
-                  <span className="text-[7px] text-slate-500">RAM</span>
-                  <span className="text-[7px] font-mono" style={{ color: ramColor }}>{ram != null ? `${ram}%` : '—'}</span>
-                </div>
-                <div className="h-[3px] bg-slate-800 rounded-full overflow-hidden">
-                  <div className="h-full transition-all rounded-full" style={{ width: `${ram ?? 0}%`, backgroundColor: ramColor }} />
-                </div>
-              </div>
-              {isPending    && <span className="text-[7px] text-amber-400 text-center leading-none mt-0.5">⏳ Pending</span>}
-              {isPendingOut && <span className="text-[7px] text-sky-400 text-center leading-none mt-0.5">↗ Moving…</span>}
-            </div>
-
-            <div className="h-1.5 bg-slate-800/60 flex items-center justify-center">
-              <div className="w-8 h-0.5 bg-slate-700 rounded-full" />
+            <DeskShape side={chairs} desk={desk} color={color} state={deskState} highlight={isOver} />
+            <div className="relative flex flex-col justify-center h-full gap-1 px-1.5">
+              <span className={`flex items-center gap-1.5 text-xs leading-none ${labelColor}`}>
+                <span className={`w-2 h-2 rounded-full shrink-0 ${statusDot} ${isOnline ? 'animate-pulse' : ''}`} />
+                {label}
+              </span>
+              <span className="text-[13px] font-semibold leading-tight text-slate-100 wrap-anywhere line-clamp-2" title={machine.hostname}>
+                {machine.hostname}
+              </span>
             </div>
           </div>
 
           {/* Occupied-slot delete is blocked — show tooltip instead */}
           {manageMode && hasError && (
-            <span className="absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-red-400 bg-slate-900 border border-red-700/40 rounded px-1.5 py-0.5 z-20">
+            <span className="absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs text-red-400 bg-slate-900 border border-red-700/40 rounded px-1.5 py-0.5 z-20">
               Cannot delete occupied slot
             </span>
           )}
@@ -946,7 +1058,7 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-sm font-semibold text-slate-100">{machine.hostname}</p>
-              <p className="text-xs text-slate-500 mt-0.5">{machine.ipAddress ?? machine.macAddress}</p>
+              <p className="text-xs text-slate-400 mt-0.5">{machine.ipAddress ?? machine.macAddress}</p>
             </div>
             <span className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded-full shrink-0 ${
               status === 'Online' ? 'bg-emerald-900/40 text-emerald-400' :
@@ -957,22 +1069,22 @@ function SlotBox({ slot, roomId, machine, isPending, isPendingOut, manageMode, h
               {status}
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid gap-1">
             <MetricRow icon={Cpu}         label="CPU"      value={liveMetrics?.cpuPct   != null ? `${liveMetrics.cpuPct}%`    : '—'} />
             <MetricRow icon={MemoryStick} label="RAM"      value={liveMetrics?.ramPct   != null ? `${liveMetrics.ramPct}%`    : '—'} />
-            <MetricRow icon={HardDrive}   label="Disk"     value={liveMetrics?.diskGb   != null ? `${liveMetrics.diskGb} GB`  : '—'} />
-            <MetricRow icon={ArrowUp}     label="Upload"   value={liveMetrics?.netUp    != null ? `${liveMetrics.netUp} kb/s` : '—'} />
-            <MetricRow icon={ArrowDown}   label="Download" value={liveMetrics?.netDown  != null ? `${liveMetrics.netDown} kb/s` : '—'} />
+            <MetricRow icon={HardDrive}   label="Disk size" value={liveMetrics?.diskGb   != null ? `${liveMetrics.diskGb} GB`  : '—'} />
+            <MetricRow icon={ArrowUp}     label="Upload"   value={liveMetrics?.netUp    != null ? `${liveMetrics.netUp} KB/s` : '—'} />
+            <MetricRow icon={ArrowDown}   label="Download" value={liveMetrics?.netDown  != null ? `${liveMetrics.netDown} KB/s` : '—'} />
             <MetricRow icon={User}        label="Employee" value={machine.assignedEmployeeName ?? 'Unassigned'} />
           </div>
           {(machine.os || machine.cpu) && (
             <div className="pt-2 border-t border-slate-700/50 space-y-0.5">
-              {machine.os  && <p className="text-[11px] text-slate-500">{machine.os}</p>}
-              {machine.cpu && <p className="text-[11px] text-slate-500">{machine.cpu}</p>}
+              {machine.os  && <p className="text-xs text-slate-400">{machine.os}</p>}
+              {machine.cpu && <p className="text-xs text-slate-400">{machine.cpu}</p>}
             </div>
           )}
           <button
-            onClick={() => navigate(`/machines/${machine.id}`)}
+            onClick={openDetail}
             className="w-full mt-1 px-3 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"
           >
             Manage Machine
@@ -987,8 +1099,8 @@ function MetricRow({ icon: Icon, label, value }: { icon: React.ElementType; labe
   return (
     <div className="flex items-center gap-1.5 bg-slate-800/60 rounded-lg px-2 py-1">
       <Icon size={10} className="text-slate-500 shrink-0" />
-      <span className="text-[10px] text-slate-500 flex-1">{label}</span>
-      <span className="text-[10px] text-slate-300 font-mono">{value}</span>
+      <span className="text-xs text-slate-400 flex-1">{label}</span>
+      <span className="text-xs text-slate-300 font-mono">{value}</span>
     </div>
   );
 }

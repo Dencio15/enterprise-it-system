@@ -1,9 +1,12 @@
 @import url('https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap');
+@import "tailwindcss";
 @import "tw-animate-css";
+@config "../../tailwind.config.js";
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Names the tabs use for what Radix writes as data-state and data-orientation */
+@custom-variant data-active (&[data-state="active"]);
+@custom-variant data-horizontal (&[data-orientation="horizontal"]);
+@custom-variant data-vertical (&[data-orientation="vertical"]);
 
 @layer base {
   /*
@@ -14,18 +17,20 @@
    * a future light palette + .dark override can be added then.
    */
   :root {
+    /* Date pickers and scrollbars are drawn by the browser */
+    color-scheme: dark;
     --background: 222 47% 11%;
     --foreground: 210 40% 96%;
     --card: 222 47% 15%;
     --card-foreground: 210 40% 96%;
-    --popover: 222 47% 15%;
+    --popover: 220 40% 18%;
     --popover-foreground: 210 40% 96%;
-    --primary: 217 91% 60%;
-    --primary-foreground: 222 47% 11%;
+    --primary: 221 83% 53%;
+    --primary-foreground: 0 0% 100%;
     --secondary: 217 33% 25%;
     --secondary-foreground: 210 40% 96%;
     --muted: 217 33% 20%;
-    --muted-foreground: 215 20% 55%;
+    --muted-foreground: 215 20% 65%;
     --accent: 217 33% 25%;
     --accent-foreground: 210 40% 96%;
     --destructive: 0 63% 50%;
@@ -34,6 +39,7 @@
     --input: 217 33% 25%;
     --ring: 217 91% 60%;
     --radius: 0.75rem;
+    --radius-md: calc(var(--radius) - 2px);
     --chart-1: 217 91% 60%;
     --chart-2: 160 60% 45%;
     --chart-3: 38 92% 50%;
@@ -58,6 +64,11 @@
   }
   html {
     @apply font-sans;
+  }
+  /* Tailwind 4 dropped the pointer cursor on buttons */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
 }
 

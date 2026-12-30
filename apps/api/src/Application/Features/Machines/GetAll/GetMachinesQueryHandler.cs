@@ -23,6 +23,7 @@ public class GetMachinesQueryHandler(IMachineRepository repo)
                 m.Cpu,
                 m.RamMb,
                 m.Status.ToString(),
+                m.ContainerType.ToString(),
                 m.AssignedEmployeeId?.ToString(),
                 m.AssignedEmployee?.Name,
                 m.RegisteredAt,

@@ -1,3 +1,4 @@
+using EnterpriseIT.Domain.Entities;
 using System.Security.Claims;
 using EnterpriseIT.Application.Features.Forms.Approve;
 using EnterpriseIT.Application.Features.Forms.Create;
@@ -15,7 +16,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace EnterpriseIT.Api.Controllers;
 
 [ApiController]
-[Authorize]
+[Authorize(Roles = Roles.ItReaders)]
 [Route("api/forms")]
 public class FormsController(ISender sender) : ControllerBase
 {
@@ -30,6 +31,7 @@ public class FormsController(ISender sender) : ControllerBase
         return Ok(result.Value);
     }
 
+    [Authorize(Roles = Roles.Editors)]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateFormRequest body, CancellationToken ct)
     {
@@ -41,6 +43,7 @@ public class FormsController(ISender sender) : ControllerBase
         return Created($"/api/forms/{result.Value.Id}", result.Value);
     }
 
+    [Authorize(Roles = Roles.Editors)]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateFormRequest body, CancellationToken ct)
     {
@@ -55,6 +58,7 @@ public class FormsController(ISender sender) : ControllerBase
         return Ok(result.Value);
     }
 
+    [Authorize(Roles = Roles.Editors)]
     [HttpPost("{id:guid}/submit")]
     public async Task<IActionResult> Submit(Guid id, CancellationToken ct)
     {
@@ -69,6 +73,7 @@ public class FormsController(ISender sender) : ControllerBase
         return Ok(result.Value);
     }
 
+    [Authorize(Roles = Roles.Admin)]
     [HttpPost("{id:guid}/approve")]
     public async Task<IActionResult> Approve(Guid id, [FromBody] NoteRequest body, CancellationToken ct)
     {
@@ -82,6 +87,7 @@ public class FormsController(ISender sender) : ControllerBase
         return Ok(result.Value);
     }
 
+    [Authorize(Roles = Roles.Admin)]
     [HttpPost("{id:guid}/reject")]
     public async Task<IActionResult> Reject(Guid id, [FromBody] NoteRequest body, CancellationToken ct)
     {
@@ -96,6 +102,7 @@ public class FormsController(ISender sender) : ControllerBase
         return Ok(result.Value);
     }
 
+    [Authorize(Roles = Roles.Editors)]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
@@ -124,27 +131,37 @@ public class FormsController(ISender sender) : ControllerBase
     [HttpGet("email-action")]
     public async Task<IActionResult> EmailAction([FromQuery] string token, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(token))
-            return Content(ResultPage("Invalid Request", "No token provided.", false), "text/html");
-
-        var result = await sender.Send(new EmailActionCommand(token), ct);
+        var result = await sender.Send(new EmailActionCommand(token ?? "", Confirm: false), ct);
         return Content(
             result.IsSuccess
-                ? ResultPage("Action Completed", result.Value, true)
-                : ResultPage("Action Failed", result.Errors[0].Message, false),
+                ? ResultPage("Please confirm", result.Value, true, "<form method=\"post\"><button style=\"margin-top:24px;padding:12px 28px;border:0;border-radius:8px;background:#1d4ed8;color:#fff;font-size:15px;cursor:pointer;\">Yes, confirm</button></form>")
+                : ResultPage("This link does not work", result.Errors[0].Message, false),
             "text/html");
     }
 
-    private static string ResultPage(string heading, string message, bool success) => $"""
+    [AllowAnonymous]
+    [HttpPost("email-action")]
+    public async Task<IActionResult> ConfirmEmailAction([FromQuery] string token, CancellationToken ct)
+    {
+        var result = await sender.Send(new EmailActionCommand(token ?? "", Confirm: true), ct);
+        return Content(
+            result.IsSuccess
+                ? ResultPage("Done", result.Value, true)
+                : ResultPage("Nothing was changed", result.Errors[0].Message, false),
+            "text/html");
+    }
+
+    private static string ResultPage(string heading, string message, bool success, string action = "") => $"""
         <!DOCTYPE html>
         <html>
         <head><meta charset="UTF-8"><title>{heading}</title></head>
         <body style="margin:0;background:#f1f5f9;font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;">
           <div style="background:#fff;border-radius:12px;padding:40px 48px;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.08);max-width:420px;">
-            <div style="font-size:48px;margin-bottom:16px;">{(success ? "✅" : "❌")}</div>
+            <div style="font-size:48px;margin-bottom:16px;">{(success ? "✓" : "✕")}</div>
             <h1 style="margin:0 0 8px;color:{(success ? "#15803d" : "#b91c1c")};font-size:22px;">{heading}</h1>
-            <p style="margin:0;color:#475569;font-size:15px;">{message}</p>
-            <p style="margin:24px 0 0;color:#94a3b8;font-size:12px;">You can close this window.</p>
+            <p style="margin:0;color:#475569;font-size:15px;">{System.Net.WebUtility.HtmlEncode(message)}</p>
+            {action}
+            <p style="margin:24px 0 0;color:#94a3b8;font-size:12px;">{(action == "" ? "You can close this window." : "Nothing happens until you confirm.")}</p>
           </div>
         </body>
         </html>

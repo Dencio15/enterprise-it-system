@@ -17,7 +17,7 @@ public class UpdateFormDraftCommandHandler(IFormRepository repo, IAuditService a
 
         form.UpdateDraft(request.Title.Trim(), request.Payload, request.EmployeeId);
         await repo.SaveChangesAsync(ct);
-        await audit.LogAsync("Form", "Updated", form.Id, request.UpdatedBy, $"title={form.Title}", ct);
+        await audit.LogAsync("Form.Updated", "Form", form.Id, request.UpdatedBy, $"title={form.Title}", ct);
 
         return Result.Ok(form.ToDto());
     }

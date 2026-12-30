@@ -177,6 +177,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "futures-util",
+ "rand",
  "reqwest",
  "serde",
  "serde_json",
@@ -187,6 +188,7 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+ "windows",
  "windows-service",
 ]
 

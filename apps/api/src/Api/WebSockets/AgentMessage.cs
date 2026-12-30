@@ -20,8 +20,14 @@ public class AgentMessage
     [JsonPropertyName("cpuPct")]    public short?  CpuPct    { get; set; }
     [JsonPropertyName("ramPct")]    public short?  RamPct    { get; set; }
     [JsonPropertyName("diskGb")]    public short?  DiskGb    { get; set; }
+    [JsonPropertyName("diskFreePct")] public short? DiskFreePct { get; set; }
     [JsonPropertyName("netUp")]     public int?    NetUp     { get; set; }
     [JsonPropertyName("netDown")]   public int?    NetDown   { get; set; }
+
+    // remoteAnswer, remoteEnded
+    [JsonPropertyName("sessionId")] public Guid?   SessionId { get; set; }
+    [JsonPropertyName("allowed")]   public bool    Allowed   { get; set; }
+    [JsonPropertyName("reason")]    public string? Reason    { get; set; }
 
     // taskResult
     [JsonPropertyName("taskId")] public string? TaskId { get; set; }

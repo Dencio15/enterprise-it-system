@@ -30,7 +30,7 @@ enterprise-it-system/
 
 - Node.js 20+ and pnpm 9+
 - Rust stable toolchain — `rustup update stable`
-- .NET 9 SDK
+- .NET 10 SDK
 - PostgreSQL 16+ (or Docker)
 
 ---
@@ -71,6 +71,8 @@ dotnet ef database update
 pnpm --filter desktop-ui test                 # frontend unit tests
 cd apps/api;   dotnet test                    # backend unit + integration
 cd apps/agent; cargo test                     # agent unit tests
+node scripts/check-api.mjs                    # API rules, only on a throwaway eit_tmp_* database (see the file)
+node scripts/mock-data.mjs                    # fake PCs, people and users; --clean removes them
 ```
 
 ### Production build
@@ -141,13 +143,35 @@ See full spec: [docs/agent-protocol.md](docs/agent-protocol.md)
 { "type": "ack", "taskId": "uuid" }
 ```
 
+### Remote access (screen of a PC, local network only)
+```
+App → POST /api/machines/{id}/remote { control, connectionId }   Admin and ITStaff only
+Backend → Agent   remoteStart { sessionId, user, control }       the agent asks the person at the PC, 30 seconds
+Agent → Backend   remoteAnswer { sessionId, allowed, reason }
+App → hub RemoteNext → Agent remoteNext → binary message (JPEG) → hub RemoteFrame   one picture per request
+App → hub RemoteInput → Agent remoteInput { events }             only with control
+Either side       remoteEnd / remoteEnded { sessionId, reason }
+```
+- Nothing is passed on before the person at the PC pressed OK, and a bar there stops it at any time. Do not add a way around that.
+- The agent must run in the signed-in user's session. As a Windows service it has no screen and nobody sees the question.
+- Pictures and keys are only encrypted when `api_url`/`ws_url` use `https`/`wss`. Use those outside a test network.
+- Modelled on FluxDesk's behaviour. Its code is AGPL-3.0: do not copy from it.
+
 ### Agent registration (first boot, no auth required)
 ```
 POST /api/agent/register
 Body:  { mac, hostname, os, cpu, ram, ip }
 Response: { machineToken, machineId }
 ```
+A MAC address that is already registered is refused (400) until an admin uses "Reset agent key" on that PC.  
 Agent writes `machineToken` to `config.toml`. All subsequent requests use `Authorization: Bearer <machineToken>`.
+
+---
+
+## ITEMS ON A PC
+
+Monitors, mice and so on move through tasks (`attach`, `detach`): `POST /api/inventory/{id}/move`. The item changes PC only when the task is completed.
+One PC takes 2 monitors and 1 mouse, keyboard, headset and webcam. The rule is `WorkstationKit.cs`; `kit.ts` in the app only shows it.
 
 ---
 
@@ -189,6 +213,14 @@ Backend returns `409 Conflict` if it doesn't match — client must re-fetch and 
 - No blocking operations on the tokio runtime — use `tokio::task::spawn_blocking` for sync OS calls
 - All command handlers must validate before executing
 - Agent never decides anything — if a decision is needed, it queries the backend
+
+---
+
+## ROLES
+
+`Admin` (everything; only Admin gets users, audit log, approving forms, removing PCs), `HR` (only employees, with pay), `ITStaff` (PCs, tasks, inventory, floor plans, forms, employees without pay), `Viewer` (reads what ITStaff sees), `Agent` (a person on the phones: only their own helpdesk tickets).
+Every account belongs to one employee. That is not the Rust agent, which has a machine token and no role.
+Every new endpoint needs a list from `Roles.cs`: `ItReaders`, `Editors`, `PeopleEditors` or `Admin`. A plain `[Authorize]` lets HR and Agent in too. The app's pages per role are in `lib/permissions.ts`. The role is read from the database on each request.
 
 ---
 

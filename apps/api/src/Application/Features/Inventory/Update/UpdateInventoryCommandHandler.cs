@@ -1,5 +1,6 @@
 using EnterpriseIT.Application.DTOs.Inventory;
 using EnterpriseIT.Application.Interfaces;
+using EnterpriseIT.Domain.Entities;
 using FluentResults;
 using MediatR;
 
@@ -12,16 +13,23 @@ public class UpdateInventoryCommandHandler(IInventoryRepository repo, IAuditServ
     {
         if (string.IsNullOrWhiteSpace(request.Name))
             return Result.Fail<InventoryDto>("Name is required.");
+        if (!string.IsNullOrWhiteSpace(request.SerialNumber) && await repo.SerialExistsAsync(request.SerialNumber.Trim(), request.Id, ct))
+            return Result.Fail<InventoryDto>("Another item already has this serial number.");
 
         var item = await repo.GetByIdAsync(request.Id, ct);
         if (item is null)
             return Result.Fail<InventoryDto>("Item not found.");
 
-        // Inventory entity needs an Update method — add it inline via a workaround via Update
-        // The domain entity doesn't have Update yet; we handle this in the entity
+        var kind = WorkstationKit.KindOf(request.Type, request.Name);
+        if (item.AssignedMachineId is { } pc && kind != item.Kind)
+        {
+            var others = (await repo.GetByMachineAsync(pc, ct)).Where(i => i.Id != item.Id).Select(i => i.Kind);
+            if (WorkstationKit.Problem(kind, others, "Its PC") is { } full) return Result.Fail<InventoryDto>(full);
+        }
+
         item.UpdateDetails(request.Name.Trim(), request.Type?.Trim(), request.SerialNumber?.Trim());
         await repo.SaveChangesAsync(ct);
-        await audit.LogAsync("Inventory", "Updated", item.Id, null, $"name={item.Name}", ct);
+        await audit.LogAsync("Inventory.Updated", "Inventory", item.Id, null, $"name={item.Name}", ct);
 
         return Result.Ok(new InventoryDto(item.Id, item.Name, item.Type, item.SerialNumber, item.AssignedMachineId, item.AssignedAt, item.CreatedAt));
     }

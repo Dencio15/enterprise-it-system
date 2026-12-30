@@ -1,11 +1,18 @@
-import { Monitor, Users, Package, Cpu, MemoryStick, CheckCircle, XCircle, Clock, AlertTriangle } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { usePermissions } from '@/lib/permissions';
+import { TaskStatusBadge } from '@/features/tasks/taskInfo';
+import type { ReactNode } from 'react';
+import { ArrowUpRight, CheckCircle, ClipboardList, Cpu, HardDrive, KeyRound, LifeBuoy, Map as MapIcon, MemoryStick, Monitor, Package, PackagePlus, TriangleAlert, UserPlus, Users, WifiOff, type LucideIcon } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMachines } from '@/features/machines/useMachines';
 import { useEmployees } from '@/features/employees/useEmployees';
 import { useInventory } from '@/features/inventory/useInventory';
 import { useTasks } from '@/features/tasks/useTasks';
+import { useMachineSubscriptions } from '@/features/machines/useMachineSubscription';
+import { useMachineAlerts } from '@/features/machines/useMachineAlerts';
 import { useMachineStore } from '@/store/machineStore';
-import { Card, CardContent } from '@/components/ui/card';
+import type { MachineAlert } from '@enterprise-it/shared';
+import { cn } from '@/lib/utils';
 
 function timeAgo(dateStr: string): string {
   const seconds = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
@@ -19,9 +26,10 @@ function timeAgo(dateStr: string): string {
 
 export function DashboardPage() {
   const navigate = useNavigate();
-  const { data: machines = [] } = useMachines();
-  const { data: employees = [] } = useEmployees();
-  const { data: items = [] } = useInventory();
+  const { isAdmin, canEdit, canEditPeople } = usePermissions();
+  const { data: machines = [], isLoading, isError } = useMachines();
+  const { data: employees } = useEmployees();
+  const { data: items } = useInventory();
   const { data: tasksData } = useTasks(1, 5);
   const tasks = tasksData?.items ?? [];
   const liveStatus  = useMachineStore((s) => s.liveStatus);
@@ -36,124 +44,123 @@ export function DashboardPage() {
 
   // Average live metrics across online machines
   const onlineIds = machines.filter((m) => getStatus(m) === 'Online').map((m) => m.id);
+  useMachineSubscriptions(onlineIds);
   const metricValues = onlineIds.map((id) => liveMetrics[id]).filter(Boolean);
   const avgCpu = metricValues.length ? Math.round(metricValues.reduce((s, m) => s + (m!.cpuPct ?? 0), 0) / metricValues.length) : null;
   const avgRam = metricValues.length ? Math.round(metricValues.reduce((s, m) => s + (m!.ramPct ?? 0), 0) / metricValues.length) : null;
 
-  // Machines requiring attention: offline + seen in last 24h, sorted most-recent first
-  const now = Date.now();
-  const attention = machines
-    .filter((m) => {
-      if (getStatus(m) !== 'Offline') return false;
-      if (!m.lastSeenAt) return false;
-      return now - new Date(m.lastSeenAt).getTime() < 24 * 60 * 60 * 1000;
-    })
-    .sort((a, b) => new Date(b.lastSeenAt!).getTime() - new Date(a.lastSeenAt!).getTime());
+  const { data: alerts = [], isLoading: alertsLoading, isError: alertsError } = useMachineAlerts();
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold text-foreground">Dashboard</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">System overview</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-lg font-semibold text-foreground">Dashboard</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">How your PCs, people and items are doing right now</p>
+        </div>
+        <nav aria-label="Quick actions" className="flex flex-wrap gap-2">
+          {canEdit && <Quick to="/tickets?new=1" icon={LifeBuoy}>New ticket</Quick>}
+          {canEditPeople && <Quick to="/employees?new=1" icon={UserPlus}>Add employee</Quick>}
+          {canEdit && <Quick to="/inventory?new=1" icon={PackagePlus}>Add item</Quick>}
+          {isAdmin && <Quick to="/users?new=1" icon={KeyRound}>New user</Quick>}
+          <Quick to="/machines?view=plan" icon={MapIcon}>Floor plan</Quick>
+        </nav>
       </div>
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard icon={Monitor} label="Total Machines" value={machines.length} color="text-blue-400" />
-        <StatCard icon={Monitor} label="Online" value={online} color="text-emerald-400" />
-        <StatCard icon={Users}   label="Employees"     value={employees.length} color="text-violet-400" />
-        <StatCard icon={Package} label="Inventory"     value={items.length}     color="text-amber-400" />
-      </div>
+      {isError && (
+        <p role="alert" className="text-sm text-red-400">
+          Couldn't load machines. The numbers below may be missing or out of date.
+        </p>
+      )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Fleet health */}
-        <Card>
-          <CardContent className="pt-4">
-            <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-4">Live Fleet Health</h2>
-            <div className="space-y-3">
-              <MachineStatusBar online={online} offline={offline} pending={pending} total={machines.length} />
-              <div className="grid grid-cols-2 gap-3 mt-4">
-                <MetricGauge icon={Cpu} label="Avg CPU" value={avgCpu} />
-                <MetricGauge icon={MemoryStick} label="Avg RAM" value={avgRam} />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      {/* Bento grid: one big tile, two small ones, two medium */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 lg:auto-rows-[minmax(9.5rem,auto)]">
+        <Tile title="Machines" icon={Monitor} to="/machines" className="md:col-span-2 lg:row-span-2">
+          <p className="text-4xl font-bold text-foreground">
+            {isLoading ? '—' : online}<span className="ml-2 text-base font-normal text-muted-foreground">of {machines.length} online</span>
+          </p>
+          <div className="mt-auto"><MachineStatusBar online={online} offline={offline} pending={pending} total={machines.length} /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <MetricGauge icon={Cpu} label="Avg CPU" value={avgCpu} />
+            <MetricGauge icon={MemoryStick} label="Avg RAM" value={avgRam} />
+          </div>
+        </Tile>
 
-        {/* Attention needed */}
-        <Card>
-          <CardContent className="pt-4">
-            <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-4">
-              Needs Attention
-              {attention.length > 0 && (
-                <span className="ml-2 px-1.5 py-0.5 bg-amber-500/20 text-amber-400 rounded text-xs normal-case">
-                  {attention.length}
-                </span>
+        <Tile title="Employees" icon={Users} to="/employees"><BigNumber value={employees?.length} color="text-violet-400" /></Tile>
+        <Tile title="Inventory" icon={Package} to="/inventory"><BigNumber value={items?.length} color="text-amber-400" /></Tile>
+
+        <Tile title="Needs attention" icon={TriangleAlert} count={alerts.length} className="md:col-span-2 lg:row-span-2">
+          {alertsError && alerts.length > 0 && <p role="alert" className="text-xs text-red-400">Couldn't refresh. This list may be out of date.</p>}
+          {alerts.length === 0 ? (
+            <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+              {isLoading || alertsLoading ? 'Loading…' : isError || alertsError ? 'Machine status unknown' : machines.length === 0 ? 'No machines registered.' : (
+                <><CheckCircle size={16} className="text-emerald-500" /> Nothing needs attention</>
               )}
-            </h2>
-            {attention.length === 0 ? (
-              <div className="flex items-center gap-2 text-muted-foreground text-sm py-4">
-                <CheckCircle size={16} className="text-emerald-500" />
-                All machines are healthy
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {attention.map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => navigate(`/machines/${m.id}`)}
-                    className="w-full flex items-center gap-2 text-sm text-foreground hover:bg-muted rounded-lg px-2 py-1.5 transition-colors text-left"
-                  >
-                    <AlertTriangle size={14} className="text-amber-400 shrink-0" />
-                    <span className="truncate font-mono text-xs">{m.hostname}</span>
-                    <span className="text-xs text-muted-foreground ml-auto shrink-0">
-                      {m.lastSeenAt ? timeAgo(m.lastSeenAt) : '—'}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Recent tasks */}
-      <Card>
-        <CardContent className="pt-4">
-          <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-4">Recent Tasks</h2>
-          {tasks.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-2">No tasks yet.</p>
+            </div>
           ) : (
-            <div className="space-y-2">
+            <div className="-mx-2 overflow-y-auto max-h-72">
+              {alerts.map((a) => (
+                <button key={`${a.machineId} ${a.kind}`} onClick={() => navigate(`/machines/${a.machineId}`)}
+                  className="flex items-center w-full gap-2 px-2 py-2 text-left transition-colors rounded-lg outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+                  <AlertIcon kind={a.kind} />
+                  <span className="font-mono text-xs truncate text-foreground">{a.hostname}</span>
+                  <span className="ml-auto text-xs shrink-0 text-muted-foreground">{alertText(a)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </Tile>
+
+        <Tile title="Recent tasks" icon={ClipboardList} to="/tasks" className="md:col-span-2">
+          {tasks.length === 0 ? <p className="text-sm text-muted-foreground">No tasks yet.</p> : (
+            <div className="space-y-2.5">
               {tasks.map((t) => (
                 <div key={t.id} className="flex items-center gap-3 text-sm">
-                  <TaskStatusIcon status={t.status} />
-                  <span className="text-foreground capitalize font-medium w-20 shrink-0">{t.action}</span>
-                  <span className="text-muted-foreground truncate flex-1">{t.machineHostname ?? t.machineId.slice(0, 8)}</span>
+                  <span className="w-20 font-medium capitalize truncate shrink-0 text-foreground">{t.action}</span>
+                  <span className="flex-1 font-mono text-xs truncate text-muted-foreground">{t.machineHostname ?? t.machineId.slice(0, 8)}</span>
                   <TaskStatusBadge status={t.status} />
-                  <span className="text-xs text-muted-foreground/70 shrink-0">{new Date(t.createdAt).toLocaleTimeString()}</span>
+                  <span className="w-14 text-xs text-right shrink-0 text-muted-foreground">{timeAgo(t.createdAt)}</span>
                 </div>
               ))}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </Tile>
+      </div>
     </div>
   );
 }
 
-function StatCard({ icon: Icon, label, value, color }: { icon: React.ElementType; label: string; value: number; color: string }) {
+function Quick({ to, icon: Icon, children }: { to: string; icon: LucideIcon; children: ReactNode }) {
+  return <Button asChild size="sm" variant="outline"><Link to={to}><Icon size={13} /> {children}</Link></Button>;
+}
+
+/** One box of the bento grid. With `to` its title opens that page. */
+function Tile({ title, icon: Icon, to, count, className, children }: { title: string; icon: LucideIcon; to?: string; count?: number; className?: string; children: ReactNode }) {
   return (
-    <Card>
-      <CardContent className="pt-4">
-        <div className="flex items-center gap-2 mb-3">
-          <Icon size={16} className={color} />
-          <span className="text-xs text-muted-foreground">{label}</span>
-        </div>
-        <p className={`text-2xl font-bold ${color}`}>{value}</p>
-      </CardContent>
-    </Card>
+    <section className={cn('flex flex-col gap-4 rounded-2xl bg-card p-5 ring-1 ring-foreground/10', className)}>
+      <h2 className="flex items-center gap-2 text-xs font-semibold tracking-wider uppercase text-muted-foreground">
+        <Icon size={14} />
+        {to ? <Link to={to} className="flex items-center flex-1 gap-1 rounded outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">{title} <ArrowUpRight size={14} className="ml-auto" /></Link> : title}
+        {!!count && <span className="px-1.5 py-0.5 ml-auto bg-amber-500/20 text-amber-400 rounded-full">{count}</span>}
+      </h2>
+      {children}
+    </section>
   );
+}
+
+function BigNumber({ value, color }: { value?: number; color: string }) {
+  return <p className={`mt-auto text-4xl font-bold ${color}`}>{value ?? '—'}</p>;
+}
+
+function AlertIcon({ kind }: { kind: MachineAlert['kind'] }) {
+  const [Icon, color] = { offline: [WifiOff, 'text-red-400'], disk: [HardDrive, 'text-red-400'], cpu: [Cpu, 'text-amber-400'] }[kind] as [typeof Cpu, string];
+  return <Icon size={14} className={`${color} shrink-0`} />;
+}
+
+function alertText(a: MachineAlert): string {
+  if (a.kind === 'disk') return `Disk almost full, ${a.value}% free`;
+  if (a.kind === 'cpu') return `CPU ${a.value}% for 10+ min`;
+  return `Offline, seen ${a.since ? timeAgo(a.since) : 'long ago'}`;
 }
 
 function MachineStatusBar({ online, offline, pending, total }: { online: number; offline: number; pending: number; total: number }) {
@@ -191,20 +198,4 @@ function MetricGauge({ icon: Icon, label, value }: { icon: React.ElementType; la
       </div>
     </div>
   );
-}
-
-function TaskStatusIcon({ status }: { status: string }) {
-  if (status === 'Completed') return <CheckCircle size={14} className="text-emerald-400 shrink-0" />;
-  if (status === 'Failed')    return <XCircle     size={14} className="text-red-400 shrink-0" />;
-  return <Clock size={14} className="text-amber-400 shrink-0" />;
-}
-
-function TaskStatusBadge({ status }: { status: string }) {
-  const cls = {
-    Completed: 'bg-emerald-900/40 text-emerald-400 border-emerald-700/40',
-    Failed:    'bg-red-900/40 text-red-400 border-red-700/40',
-    Running:   'bg-blue-900/40 text-blue-400 border-blue-700/40',
-    Pending:   'bg-amber-900/40 text-amber-400 border-amber-700/40',
-  }[status] ?? 'bg-muted text-muted-foreground border-border';
-  return <span className={`text-xs px-1.5 py-0.5 rounded border ${cls}`}>{status}</span>;
 }

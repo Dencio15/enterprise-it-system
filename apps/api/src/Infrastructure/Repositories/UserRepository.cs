@@ -22,6 +22,9 @@ public class UserRepository(AppDbContext db) : IUserRepository
     public Task<bool> ExistsAsync(string username, string email, Guid? excludingUserId = null, CancellationToken ct = default) =>
         db.Users.AnyAsync(u => (u.Username == username || u.Email == email) && u.Id != excludingUserId, ct);
 
+    public Task<bool> EmployeeHasAccountAsync(Guid employeeId, CancellationToken ct = default) =>
+        db.Users.AnyAsync(u => u.EmployeeId == employeeId, ct);
+
     public async Task AddAsync(User user, CancellationToken ct = default) =>
         await db.Users.AddAsync(user, ct);
 

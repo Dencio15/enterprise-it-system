@@ -12,6 +12,9 @@ public class Inventory
 
     public Machine? AssignedMachine { get; private set; }
 
+    /// <summary>"monitor", "mouse" and so on, or null for items without a limit per PC.</summary>
+    public string? Kind => WorkstationKit.KindOf(Type, Name);
+
     private Inventory() { }
 
     public static Inventory Create(string name, string? type, string? serialNumber)

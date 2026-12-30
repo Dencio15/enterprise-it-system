@@ -22,7 +22,6 @@ apps/agent/
 │   │   ├── handler.rs      # dispatch incoming backend commands
 │   │   ├── shutdown.rs
 │   │   ├── restart.rs
-│   │   ├── rdp.rs          # spawns mstsc.exe with time-limited token
 │   │   └── logs.rs
 │   │
 │   ├── security/

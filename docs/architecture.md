@@ -318,20 +318,7 @@ Two admins editing simultaneously: last-write wins unless `updated_at` is stale.
 
 ---
 
-## 13. RDP / REMOTE DESKTOP
-
-### Implementation
-1. Admin clicks "Remote Desktop" on a machine
-2. Backend validates admin permission, generates a time-limited token (10 min TTL, stored in cache)
-3. Backend builds an `.rdp` file payload (target IP, credentials hint, session settings)
-4. Tauri shell plugin spawns `mstsc.exe` with the `.rdp` file or `/v:<ip>` flag
-5. Audit log is written at step 2 (who, which machine, timestamp, token ID)
-
-This avoids a WebSocket RDP proxy. The connection is machine-to-machine after step 4; audit coverage comes from the token issuance log.
-
----
-
-## 14. UI ARCHITECTURE (TAURI 2 + REACT)
+## 13. UI ARCHITECTURE (TAURI 2 + REACT)
 
 ### Provider stack (outermost to innermost)
 `ThemeProvider` → `AuthProvider` → `WebSocketProvider` → `PermissionProvider` → `NotificationProvider` → `TooltipProvider` → `LayoutPersistenceProvider`
@@ -346,19 +333,19 @@ This avoids a WebSocket RDP proxy. The connection is machine-to-machine after st
 
 ---
 
-## 15. UI PERFORMANCE MODEL
+## 14. UI PERFORMANCE MODEL
 
 | Pattern | Where used |
 |---------|-----------|
 | Optimistic UI | Canvas drag/drop, assignment changes |
-| Pessimistic UI | Shutdown, remote desktop, deletions |
+| Pessimistic UI | Shutdown, deletions |
 | Skeleton loading | Machines, dashboard, all tables |
 | Progressive disclosure | Level 1: card summary → Level 2: hover → Level 3: modal → Level 4: actions |
 | Deferred loading | Metrics load after initial render; heavy dialogs lazy-loaded |
 
 ---
 
-## 16. SECURITY MODEL
+## 15. SECURITY MODEL
 
 - JWT authentication for UI users (stored in memory, not localStorage)
 - `machineToken` for agent authentication (long-lived, scoped to one MAC address)
@@ -366,15 +353,14 @@ This avoids a WebSocket RDP proxy. The connection is machine-to-machine after st
 - Command signing planned: backend signs commands, agent verifies before executing
 - Session idle timeout: 30 minutes
 - Full audit trail on all state-changing actions
-- RDP sessions: time-limited tokens (10 min), admin-only, fully audited
 
 ---
 
-## 17. DEVELOPMENT PHASES
+## 16. DEVELOPMENT PHASES
 
 | Phase | Deliverables |
 |-------|-------------|
 | Phase 1 (MVP) | User auth, machine registration, agent WS connection, metrics streaming |
 | Phase 2 | Task system, SignalR realtime to UI, task lifecycle |
 | Phase 3 | Canvas system, drag/drop UI, layout persistence |
-| Phase 4 | RDP, inventory system, audit log UI, metrics retention job |
+| Phase 4 | Inventory system, audit log UI, metrics retention job |

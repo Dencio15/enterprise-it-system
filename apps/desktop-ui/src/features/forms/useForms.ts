@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormDto } from '@enterprise-it/shared';
-import { request } from '@/lib/api-client';
+import { API_BASE, handleUnauthorized, request } from '@/lib/api-client';
 import { useAuthStore } from '@/store/authStore';
 
 export function useFormPdf() {
   const token = useAuthStore((s) => s.token);
   return useMutation({
     mutationFn: async (id: string): Promise<string> => {
-      const res = await fetch(`/api/forms/${id}/pdf`, {
+      const res = await fetch(`${API_BASE}/api/forms/${id}/pdf`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      handleUnauthorized(res.status, token);
       if (!res.ok) throw new Error('Failed to generate PDF');
       const blob = await res.blob();
       return URL.createObjectURL(blob);

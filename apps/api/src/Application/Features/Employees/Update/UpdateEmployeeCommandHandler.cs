@@ -5,7 +5,7 @@ using MediatR;
 
 namespace EnterpriseIT.Application.Features.Employees.Update;
 
-public class UpdateEmployeeCommandHandler(IEmployeeRepository repo, IAuditService audit)
+public class UpdateEmployeeCommandHandler(IEmployeeRepository repo, ICurrentUser caller, IAuditService audit)
     : IRequestHandler<UpdateEmployeeCommand, Result<EmployeeDto>>
 {
     public async Task<Result<EmployeeDto>> Handle(UpdateEmployeeCommand r, CancellationToken ct)
@@ -16,6 +16,8 @@ public class UpdateEmployeeCommandHandler(IEmployeeRepository repo, IAuditServic
             return Result.Fail<EmployeeDto>("Last name is required.");
         if (string.IsNullOrWhiteSpace(r.Email))
             return Result.Fail<EmployeeDto>("Email is required.");
+        if (await repo.EmailExistsAsync(r.Email.Trim(), r.Id, ct))
+            return Result.Fail<EmployeeDto>("Another employee already has this email.");
 
         var employee = await repo.GetByIdAsync(r.Id, ct);
         if (employee is null) return Result.Fail<EmployeeDto>("Employee not found.");
@@ -23,12 +25,14 @@ public class UpdateEmployeeCommandHandler(IEmployeeRepository repo, IAuditServic
         employee.Update(
             r.FirstName, r.LastName, r.Email,
             r.Role, r.Status, r.Position, r.Department,
-            r.SalaryType, r.SalaryRate, r.CommissionRate,
+            caller.SeesPay ? r.SalaryType : employee.SalaryType,
+            caller.SeesPay ? r.SalaryRate : employee.SalaryRate,
+            caller.SeesPay ? r.CommissionRate : employee.CommissionRate,
             r.HireDate, r.TerminationDate, r.Notes, r.IsActive);
 
         await repo.SaveChangesAsync(ct);
-        await audit.LogAsync("Employee", "Updated", employee.Id, null, $"name={employee.Name}", ct);
+        await audit.LogAsync("Employee.Updated", "Employee", employee.Id, null, $"name={employee.Name}", ct);
 
-        return Result.Ok(employee.ToDto());
+        return Result.Ok(employee.ToDto().VisibleTo(caller));
     }
 }

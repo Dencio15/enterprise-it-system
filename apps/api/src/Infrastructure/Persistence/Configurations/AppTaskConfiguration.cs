@@ -13,6 +13,7 @@ public class AppTaskConfiguration : IEntityTypeConfiguration<AppTask>
         builder.Property(t => t.Action).HasMaxLength(100).IsRequired();
 
         builder.Property(t => t.Status)
+            .IsConcurrencyToken()
             .HasConversion<string>()
             .HasMaxLength(20)
             .HasDefaultValue(Domain.Enums.TaskStatus.Pending);

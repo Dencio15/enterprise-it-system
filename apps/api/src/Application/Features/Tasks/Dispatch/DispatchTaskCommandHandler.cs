@@ -1,3 +1,5 @@
+using EnterpriseIT.Application.Features.Canvas;
+using EnterpriseIT.Application.Features.Inventory.Move;
 using EnterpriseIT.Application.DTOs.Tasks;
 using EnterpriseIT.Application.Interfaces;
 using EnterpriseIT.Domain.Entities;
@@ -9,6 +11,7 @@ namespace EnterpriseIT.Application.Features.Tasks.Dispatch;
 public class DispatchTaskCommandHandler(
     ITaskRepository taskRepo,
     IMachineRepository machineRepo,
+    ICanvasRepository canvasRepo,
     IAgentNotifier agentNotifier,
     IAuditService audit) : IRequestHandler<DispatchTaskCommand, Result<TaskDto>>
 {
@@ -17,6 +20,8 @@ public class DispatchTaskCommandHandler(
         var machine = await machineRepo.GetByIdAsync(request.MachineId, ct);
         if (machine is null)
             return Result.Fail("Machine not found.");
+        if (ItemMove.Is(request.Action))
+            return Result.Fail("Attach and detach items from the inventory or the PC's page.");
 
         // Work-order actions handled by humans, not the agent.
         bool isAgentCommand = request.Action is not ("assign" or "unassign");
@@ -25,8 +30,24 @@ public class DispatchTaskCommandHandler(
             return Result.Fail("Agent is not currently connected.");
 
         var task = AppTask.Create(request.MachineId, request.Action, request.Payload, request.RequestedById);
-        await taskRepo.AddAsync(task, ct);
-        await taskRepo.SaveChangesAsync(ct);
+        if (!isAgentCommand)
+        {
+            var error = await canvasRepo.CommitPlacementAsync(task.MachineId, async () =>
+            {
+                if (await taskRepo.HasOpenPlacementAsync(task.MachineId, ct))
+                    return "This PC already has an open move. Complete or cancel that task first.";
+                var problem = Placement.Check(task, await canvasRepo.GetAllAsync(ct), apply: false);
+                if (problem != null) return problem + " Refresh the floor plan before retrying.";
+                await taskRepo.AddAsync(task, ct);
+                return null;
+            }, ct);
+            if (error != null) return Result.Fail(error);
+        }
+        else
+        {
+            await taskRepo.AddAsync(task, ct);
+            await taskRepo.SaveChangesAsync(ct);
+        }
 
         // Only push to agent for real agent commands
         if (isAgentCommand)

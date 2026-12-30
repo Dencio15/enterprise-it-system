@@ -16,7 +16,7 @@ public class RejectFormCommandHandler(IFormRepository repo, IAuditService audit)
 
         form.Reject(request.Note);
         await repo.SaveChangesAsync(ct);
-        await audit.LogAsync("Form", "Rejected", form.Id, request.RejectedBy, $"note={request.Note}", ct);
+        await audit.LogAsync("Form.Rejected", "Form", form.Id, request.RejectedBy, $"note={request.Note}", ct);
 
         return Result.Ok(form.ToDto());
     }

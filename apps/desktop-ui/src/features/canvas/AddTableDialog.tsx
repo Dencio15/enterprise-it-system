@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useState } from 'react';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
@@ -11,6 +12,7 @@ export interface AddTableConfig {
 }
 
 interface Props {
+  defaultName: string;
   onAdd: (config: AddTableConfig) => void;
   onCancel: () => void;
 }
@@ -24,8 +26,8 @@ const COLORS = [
   { hex: '#1e293b', label: 'Slate' },
 ];
 
-export function AddTableDialog({ onAdd, onCancel }: Props) {
-  const [name, setName]               = useState('New Table');
+export function AddTableDialog({ defaultName, onAdd, onCancel }: Props) {
+  const [name, setName]               = useState(defaultName);
   const [slotCount, setSlotCount]     = useState(1);
   const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('horizontal');
   const [color, setColor]             = useState(COLORS[0].hex);
@@ -39,15 +41,15 @@ export function AddTableDialog({ onAdd, onCancel }: Props) {
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Add Table</DialogTitle>
+          <DialogTitle>Add table</DialogTitle>
           <DialogDescription>Configure a new table for the floor plan.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           {/* Name */}
           <div className="space-y-1.5">
-            <label className="block text-xs text-slate-400">Table name</label>
-            <input
+            <label htmlFor="add-table-dialog-table-name" className="block text-xs text-slate-400">Table name</label>
+            <input id="add-table-dialog-table-name"
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -60,27 +62,28 @@ export function AddTableDialog({ onAdd, onCancel }: Props) {
           {/* Slot count */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs text-slate-400">Slots</label>
+              <label htmlFor="add-table-dialog-slots" className="text-xs text-slate-400">Slots</label>
               <span className="text-xs font-mono text-slate-300 bg-slate-800 px-2 py-0.5 rounded">{slotCount}</span>
             </div>
-            <input
+            <input id="add-table-dialog-slots"
               type="range" min={1} max={10} value={slotCount}
               onChange={(e) => setSlotCount(Number(e.target.value))}
               className="w-full accent-blue-500"
             />
-            <div className="flex justify-between text-[9px] text-slate-600">
+            <div className="flex justify-between text-xs text-slate-400">
               <span>1</span><span>5</span><span>10</span>
             </div>
           </div>
 
           {/* Orientation */}
           <div className="space-y-1.5">
-            <label className="block text-xs text-slate-400">Orientation</label>
-            <div className="flex gap-2">
+            <p id="add-table-orientation" className="block text-xs text-slate-400">Orientation</p>
+            <div role="group" aria-labelledby="add-table-orientation" className="flex gap-2">
               {(['horizontal', 'vertical'] as const).map((o) => (
                 <button
                   key={o}
                   onClick={() => setOrientation(o)}
+                  aria-pressed={orientation === o}
                   className={`flex-1 py-1.5 text-xs rounded-lg border transition-colors capitalize ${
                     orientation === o
                       ? 'bg-blue-600/20 border-blue-500 text-blue-300'
@@ -95,12 +98,13 @@ export function AddTableDialog({ onAdd, onCancel }: Props) {
 
           {/* Color */}
           <div className="space-y-1.5">
-            <label className="block text-xs text-slate-400">Color</label>
-            <div className="flex gap-2">
+            <p id="add-table-color" className="block text-xs text-slate-400">Color</p>
+            <div role="group" aria-labelledby="add-table-color" className="flex gap-2">
               {COLORS.map((c) => (
                 <button
                   key={c.hex}
                   onClick={() => setColor(c.hex)}
+                  aria-pressed={color === c.hex}
                   title={c.label}
                   className={`w-8 h-8 rounded-lg border-2 transition-all ${
                     color === c.hex ? 'border-blue-400 scale-110' : 'border-transparent hover:border-slate-500'
@@ -113,16 +117,8 @@ export function AddTableDialog({ onAdd, onCancel }: Props) {
         </div>
 
         <DialogFooter>
-          <button onClick={onCancel} className="px-4 py-2 text-xs text-slate-400 hover:text-slate-200 rounded-lg transition-colors">
-            Cancel
-          </button>
-          <button
-            onClick={handleAdd}
-            disabled={!name.trim()}
-            className="px-4 py-2 text-xs text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors disabled:opacity-40"
-          >
-            Add Table
-          </button>
+          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+          <Button size="sm" onClick={handleAdd} disabled={!name.trim()}>Add table</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

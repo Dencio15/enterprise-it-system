@@ -25,6 +25,20 @@ public class CanvasRepository(AppDbContext db) : ICanvasRepository
         return Task.CompletedTask;
     }
 
+    // Serialize placement checks across floors for one PC. The scoped task repository shares this context.
+    public async Task<string?> CommitPlacementAsync(Guid machineId, Func<Task<string?>> stage, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var found = await db.Database.SqlQuery<Guid>($"SELECT \"Id\" AS \"Value\" FROM \"Machines\" WHERE \"Id\" = {machineId} FOR UPDATE")
+            .ToListAsync(ct);
+        if (found.Count == 0) return "The PC no longer exists.";
+        var error = await stage();
+        if (error != null) return error;
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return null;
+    }
+
     public Task SaveChangesAsync(CancellationToken ct = default) =>
         db.SaveChangesAsync(ct);
 }

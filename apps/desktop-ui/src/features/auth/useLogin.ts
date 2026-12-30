@@ -1,31 +1,30 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { request, ApiError } from '@/lib/api-client';
-import { useAuthStore } from '@/store/authStore';
-
-interface LoginResponse {
-  token: string;
-  expiresAt: string;
-  username: string;
-}
+import type { Session } from '@/store/authStore';
+import { acceptSession } from './session';
 
 export function useLogin() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const login = useAuthStore((s) => s.login);
   const navigate = useNavigate();
+  const qc = useQueryClient();
 
   async function submit(username: string, password: string) {
+    if (isLoading) return;
     setIsLoading(true);
     setError(null);
 
     try {
-      const data = await request<LoginResponse>('/api/auth/login', {
-        method: 'POST',
+      const data = await request<Session>('/api/auth/login', {
+        method: 'POST', credentials: 'include',
         body: JSON.stringify({ username, password }),
       });
-      login(data.token, data.username);
-      navigate('/machines', { replace: true });
+      // Nothing the last user loaded may show up for this one
+      qc.clear();
+      acceptSession(data);
+      navigate('/', { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setError('Invalid username or password.');

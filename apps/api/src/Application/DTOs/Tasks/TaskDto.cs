@@ -9,4 +9,5 @@ public record TaskDto(
     string Status,
     string? Output,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? CreatedByName = null);

@@ -6,7 +6,7 @@ using MediatR;
 
 namespace EnterpriseIT.Application.Features.Employees.Create;
 
-public class CreateEmployeeCommandHandler(IEmployeeRepository repo, IAuditService audit)
+public class CreateEmployeeCommandHandler(IEmployeeRepository repo, ICurrentUser caller, IAuditService audit)
     : IRequestHandler<CreateEmployeeCommand, Result<EmployeeDto>>
 {
     public async Task<Result<EmployeeDto>> Handle(CreateEmployeeCommand r, CancellationToken ct)
@@ -17,17 +17,19 @@ public class CreateEmployeeCommandHandler(IEmployeeRepository repo, IAuditServic
             return Result.Fail<EmployeeDto>("Last name is required.");
         if (string.IsNullOrWhiteSpace(r.Email))
             return Result.Fail<EmployeeDto>("Email is required.");
+        if (await repo.EmailExistsAsync(r.Email.Trim(), null, ct))
+            return Result.Fail<EmployeeDto>("Another employee already has this email.");
 
         var employee = Employee.Create(
             r.FirstName, r.LastName, r.Email,
             r.Role, r.Status, r.Position, r.Department,
-            r.SalaryType, r.SalaryRate, r.CommissionRate,
+            caller.SeesPay ? r.SalaryType : null, caller.SeesPay ? r.SalaryRate : null, caller.SeesPay ? r.CommissionRate : null,
             r.HireDate, r.TerminationDate, r.Notes);
 
         await repo.AddAsync(employee, ct);
         await repo.SaveChangesAsync(ct);
-        await audit.LogAsync("Employee", "Created", employee.Id, null, $"name={employee.Name}", ct);
+        await audit.LogAsync("Employee.Created", "Employee", employee.Id, null, $"name={employee.Name}", ct);
 
-        return Result.Ok(employee.ToDto());
+        return Result.Ok(employee.ToDto().VisibleTo(caller));
     }
 }

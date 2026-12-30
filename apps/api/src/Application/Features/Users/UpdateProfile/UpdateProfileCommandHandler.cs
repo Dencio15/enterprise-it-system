@@ -7,10 +7,14 @@ namespace EnterpriseIT.Application.Features.Users.UpdateProfile;
 
 public class UpdateProfileCommandHandler(
     IUserRepository repo,
+    ICurrentUser caller,
     IAuditService audit) : IRequestHandler<UpdateProfileCommand, Result<UserDto>>
 {
     public async Task<Result<UserDto>> Handle(UpdateProfileCommand request, CancellationToken ct)
     {
+        if (request.UserId != caller.Id && !caller.IsAdmin)
+            return Result.Fail("You can only change your own profile.");
+
         var username = request.Username.Trim();
         var email = request.Email.Trim();
 
@@ -30,8 +34,6 @@ public class UpdateProfileCommandHandler(
             $"username={user.Username}", ct);
 
         var loaded = await repo.GetByIdWithEmployeeAsync(user.Id, ct);
-        return Result.Ok(new UserDto(
-            loaded!.Id, loaded.Username, loaded.Email, loaded.IsActive,
-            loaded.EmployeeId, loaded.Employee?.Name, loaded.CreatedAt));
+        return Result.Ok(loaded!.ToDto());
     }
 }

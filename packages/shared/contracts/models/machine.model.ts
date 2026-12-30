@@ -17,11 +17,21 @@ export interface Machine {
   lastSeenAt: string | null;
 }
 
+/** Decided by the server. value: free % for disk, average % for cpu. since: last seen, for offline. */
+export interface MachineAlert {
+  machineId: string;
+  hostname: string;
+  kind: 'offline' | 'disk' | 'cpu';
+  value: number | null;
+  since: string | null;
+}
+
 export interface MachineMetrics {
   machineId: string;
   cpuPct: number | null;
   ramPct: number | null;
   diskGb: number | null;
+  diskFreePct?: number | null;
   netUp: number | null;
   netDown: number | null;
 }

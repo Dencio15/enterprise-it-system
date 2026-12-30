@@ -1,38 +1,30 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import type { Role } from '@enterprise-it/shared';
 
-interface AuthState {
-  token: string | null;
-  userId: string | null;
-  username: string | null;
+export interface Session {
+  token: string;
+  userId: string;
+  username: string;
+  role: Role;
+  expiresAt: string;
+  idleUntil: string;
+}
+
+const empty = { token: null, userId: null, username: null, role: null, expiresAt: null, idleUntil: null, isAuthenticated: false };
+type AuthState = { [K in keyof Session]: Session[K] | null } & {
   isAuthenticated: boolean;
-  login: (token: string, username: string) => void;
+  login: (session: Session) => void;
   logout: () => void;
   setUsername: (username: string) => void;
-}
+};
 
-function parseJwtUserId(token: string): string | null {
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1]));
-    return (payload.sub as string) ?? null;
-  } catch {
-    return null;
-  }
-}
+// Discard older clients' persisted credentials without hydrating untrusted identity or roles.
+try { localStorage.removeItem('enterprise-it-auth'); } catch { /* Storage may be disabled. */ }
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set) => ({
-      token: null,
-      userId: null,
-      username: null,
-      isAuthenticated: false,
-      login: (token, username) =>
-        set({ token, userId: parseJwtUserId(token), username, isAuthenticated: true }),
-      logout: () =>
-        set({ token: null, userId: null, username: null, isAuthenticated: false }),
-      setUsername: (username) => set({ username }),
-    }),
-    { name: 'enterprise-it-auth' },
-  ),
-);
+export const useAuthStore = create<AuthState>()((set) => ({
+  ...empty,
+  login: ({ token, userId, username, role, expiresAt, idleUntil }) =>
+    set({ token, userId, username, role, expiresAt, idleUntil, isAuthenticated: true }),
+  logout: () => set(empty),
+  setUsername: (username) => set({ username }),
+}));
