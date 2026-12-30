@@ -1,4 +1,5 @@
 using EnterpriseIT.Application.Interfaces;
+using EnterpriseIT.Domain.Entities;
 using FluentResults;
 using MediatR;
 
@@ -20,6 +21,8 @@ public class AssignInventoryCommandHandler(IInventoryRepository repo, IMachineRe
         {
             var machine = await machines.GetByIdAsync(machineId, ct);
             if (machine is null) return Result.Fail("PC not found.");
+            var others = (await repo.GetByMachineAsync(machineId, ct)).Where(i => i.Id != item.Id).Select(i => i.Kind);
+            if (WorkstationKit.Problem(item.Kind, others, machine.Hostname) is { } full) return Result.Fail(full);
             item.AssignToMachine(machineId);
             to = machine.Hostname;
         }

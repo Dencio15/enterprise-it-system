@@ -19,11 +19,17 @@ public class DeleteMachineCommandHandler(
         if (agents.IsConnected(machine.Id))
             return Result.Fail("This PC is online. Stop its agent first.");
 
-        var plan = (await canvasRepo.GetAllAsync(ct)).FirstOrDefault(l => l.LayoutJson.Contains(machine.Id.ToString()));
-        if (plan is not null)
-            return Result.Fail($"This PC is still on the floor plan \"{plan.Department}\". Move it to Unassigned first.");
+        var error = await canvasRepo.CommitPlacementAsync(machine.Id, async () =>
+        {
+            var plan = (await canvasRepo.GetAllAsync(ct)).FirstOrDefault(l =>
+                l.LayoutJson.Contains(machine.Id.ToString(), StringComparison.OrdinalIgnoreCase));
+            if (plan is not null)
+                return $"This PC is still on the floor plan \"{plan.Department}\". Move it to Unassigned first.";
 
-        await repo.DeleteWithHistoryAsync(machine, ct);
+            await repo.StageDeleteWithHistoryAsync(machine, ct);
+            return null;
+        }, ct);
+        if (error != null) return Result.Fail(error);
         await audit.LogAsync("Machine.Deleted", "Machine", machine.Id, details: $"hostname={machine.Hostname} mac={machine.MacAddress}", ct: ct);
         return Result.Ok();
     }

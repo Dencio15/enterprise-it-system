@@ -1,3 +1,4 @@
+import { toast as placementToast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { request } from '@/lib/api-client';
@@ -110,7 +111,6 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [buildingLocked, setBuildingLocked] = useState(true);
   const [deleteTarget, setDeleteTarget]   = useState<CanvasRoom | null>(null);
-  const deleteTargetMachines = deleteTarget?.slots.filter((s) => s.machineId).length ?? 0;
 
   const saveRooms = (newRooms: CanvasRoom[]) =>
     onSave({ rooms: newRooms, decorations: decorationsRef.current });
@@ -613,7 +613,9 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
                 findMachineId={findMachineId}
                 onDragHeader={(e) => startTableDrag(e, room)}
                 onRename={(name) => renameTable(room.id, name)}
-                onDelete={() => setDeleteTarget(room)}
+                onDelete={() => room.slots.some((s) => s.machineId)
+                  ? placementToast.error('Finish open moves and unassign all PCs before deleting this table.')
+                  : setDeleteTarget(room)}
                 onAddSlot={() => addSlot(room.id)}
                 onDeleteSlot={(sid) => deleteSlot(room.id, sid)}
                 onToggleOrientation={() => toggleOrientation(room.id)}
@@ -626,7 +628,7 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="text-center text-slate-400">
                 <Monitor size={40} className="mx-auto mb-3 opacity-30" />
-                <p className="text-sm">{manageMode ? 'Click "+ Add Table" to build your floor plan' : 'Enable Manage mode to add tables'}</p>
+                <p className="text-sm">{manageMode ? 'Click "+ Add table" to build your floor plan' : 'Enable Manage mode to add tables'}</p>
               </div>
             </div>
           )}
@@ -637,11 +639,11 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
                 onClick={() => setShowAddDialog(true)}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-300 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 rounded-lg backdrop-blur-sm transition-colors"
               >
-                <Plus size={12} /> Add Table
+                <Plus size={12} /> Add table
               </button>
               <DropdownMenu>
                 <DropdownMenuTrigger className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-300 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 rounded-lg transition-colors">
-                  <Plus size={12} /> Add Item <ChevronDown size={12} />
+                  <Plus size={12} /> Add item <ChevronDown size={12} />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="w-52">
                   {FIXTURE_GROUPS.map((g) => (
@@ -706,7 +708,7 @@ export function CanvasBoard({ layoutId, data, machines, manageMode, onSave, onAs
         />
       )}
       <ConfirmDialog open={!!deleteTarget} onClose={() => setDeleteTarget(null)} title={`Delete ${deleteTarget?.name}?`} action="Delete table" onConfirm={() => deleteTable(deleteTarget!.id)}>
-        {deleteTargetMachines > 0 ? `Its ${deleteTargetMachines} placed PC${deleteTargetMachines !== 1 ? 's' : ''} will return to Unassigned. ` : ''}You can bring it back with Undo.
+        You can bring it back with Undo.
       </ConfirmDialog>
       {showAddDialog && (
         <AddTableDialog
@@ -898,7 +900,7 @@ function TableBox({
         )}
         {manageMode && (
           <div onMouseDown={(e) => e.stopPropagation()}>
-            <DropdownMenu>
+            <DropdownMenu modal={false}>
               <DropdownMenuTrigger aria-label={`Options for ${room.name}`} className="flex items-center justify-center w-6 h-6 rounded text-slate-300 hover:bg-slate-700">
                 <Ellipsis size={16} />
               </DropdownMenuTrigger>

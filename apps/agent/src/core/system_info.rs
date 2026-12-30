@@ -10,9 +10,10 @@ pub struct SystemInfo {
     pub ip_address: String,
 }
 
-pub fn collect() -> Result<SystemInfo> {
-    let mut sys = System::new_all();
-    sys.refresh_all();
+pub fn collect(preferred: &str) -> Result<SystemInfo> {
+    let mut sys = System::new();
+    sys.refresh_memory();
+    sys.refresh_cpu_all();
 
     let hostname = System::host_name().unwrap_or_else(|| "unknown".into());
 
@@ -30,8 +31,22 @@ pub fn collect() -> Result<SystemInfo> {
 
     let ram_mb = (sys.total_memory() / 1024 / 1024) as i32;
 
-    let mac_address = get_mac_address();
     let ip_address = get_local_ip();
+    let networks = sysinfo::Networks::new_with_refreshed_list();
+    let mac_address = choose_mac(
+        networks.iter().map(|(_, nic)| {
+            (
+                nic.mac_address().0,
+                nic.ip_networks()
+                    .iter()
+                    .any(|net| net.addr.to_string() == ip_address),
+            )
+        }),
+        preferred,
+    )
+    .ok_or_else(|| {
+        anyhow::anyhow!("No matching network adapter. Check machine_mac and network availability.")
+    })?;
 
     Ok(SystemInfo {
         hostname,
@@ -43,32 +58,44 @@ pub fn collect() -> Result<SystemInfo> {
     })
 }
 
-fn get_mac_address() -> String {
-    // Use the MAC of the first non-loopback network interface
-    use std::process::Command;
+fn choose_mac(adapters: impl Iterator<Item = ([u8; 6], bool)>, preferred: &str) -> Option<String> {
+    adapters
+        .filter(|(mac, _)| *mac != [0; 6] && mac[0] & 1 == 0)
+        .map(|(mac, active)| {
+            (
+                !active,
+                mac[0] & 2 != 0,
+                mac.iter()
+                    .map(|b| format!("{b:02X}"))
+                    .collect::<Vec<_>>()
+                    .join(":"),
+            )
+        })
+        .filter(|(_, _, mac)| {
+            preferred.is_empty() || mac.eq_ignore_ascii_case(&preferred.replace('-', ":"))
+        })
+        .min()
+        .map(|(_, _, mac)| mac)
+}
 
-    #[cfg(windows)]
-    {
-        let output = Command::new("getmac")
-            .args(["/fo", "csv", "/nh"])
-            .output();
-
-        if let Ok(out) = output {
-            let text = String::from_utf8_lossy(&out.stdout);
-            for line in text.lines() {
-                let parts: Vec<&str> = line.split(',').collect();
-                if let Some(mac) = parts.first() {
-                    let mac = mac.trim().trim_matches('"');
-                    if !mac.is_empty() && mac != "N/A" {
-                        // Normalize XX-XX-XX-XX-XX-XX → XX:XX:XX:XX:XX:XX
-                        return mac.replace('-', ":");
-                    }
-                }
-            }
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stable_identity_excludes_missing_and_multicast_addresses() {
+        let a = ([2, 1, 2, 3, 4, 5], false);
+        let b = ([4, 1, 2, 3, 4, 5], true);
+        assert_eq!(
+            choose_mac([a, b].into_iter(), "").as_deref(),
+            Some("04:01:02:03:04:05")
+        );
+        assert_eq!(
+            choose_mac([b, a].into_iter(), "02-01-02-03-04-05").as_deref(),
+            Some("02:01:02:03:04:05")
+        );
+        assert!(choose_mac([([0; 6], true), ([255; 6], false)].into_iter(), "").is_none());
+        assert!(choose_mac([b].into_iter(), "02:01:02:03:04:05").is_none());
     }
-
-    "00:00:00:00:00:00".into()
 }
 
 fn get_local_ip() -> String {

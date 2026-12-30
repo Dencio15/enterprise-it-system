@@ -12,7 +12,7 @@ public class MachineConfiguration : IEntityTypeConfiguration<Machine>
         builder.HasKey(m => m.Id);
         builder.Property(m => m.Hostname).HasMaxLength(255).IsRequired();
         builder.Property(m => m.MacAddress).HasMaxLength(17).IsRequired();
-        builder.Property(m => m.MachineToken).HasMaxLength(500).IsRequired();
+        builder.Property(m => m.MachineToken).IsConcurrencyToken().HasMaxLength(500).IsRequired();
         builder.Property(m => m.Os).HasMaxLength(255);
         builder.Property(m => m.Cpu).HasMaxLength(255);
         builder.Property(m => m.IpAddress).HasMaxLength(45);

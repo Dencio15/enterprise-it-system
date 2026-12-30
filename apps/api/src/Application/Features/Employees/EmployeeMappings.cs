@@ -16,8 +16,8 @@ public static class EmployeeMappings
         e.Notes, e.IsActive,
         e.CreatedAt, e.UpdatedAt);
 
-    /// <summary>Pay is for admins only.</summary>
-    public static EmployeeDto VisibleTo(this EmployeeDto dto, ICurrentUser caller) => caller.IsAdmin
+    /// <summary>Pay is for admins and HR only.</summary>
+    public static EmployeeDto VisibleTo(this EmployeeDto dto, ICurrentUser caller) => caller.SeesPay
         ? dto
         : dto with { SalaryType = null, SalaryRate = null, CommissionRate = null, Balance = 0, OutstandingDebt = 0 };
 }

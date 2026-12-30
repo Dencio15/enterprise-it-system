@@ -23,7 +23,7 @@ public class SetUserRoleCommandHandler(IUserRepository repo, ICurrentUser caller
         var before = user.Role;
         user.SetRole(request.Role);
         await repo.SaveChangesAsync(ct);
-        await audit.LogAsync("UserRoleChanged", "User", user.Id, details: $"username={user.Username} {before} to {user.Role}", ct: ct);
+        await audit.LogAsync("UserRoleChanged", "User", user.Id, details: $"username={user.Username} from={before} to={user.Role}", ct: ct);
         await sender.Send(new EndRemoteCommand("Your role was changed.", UserId: user.Id), ct);
         return Result.Ok();
     }

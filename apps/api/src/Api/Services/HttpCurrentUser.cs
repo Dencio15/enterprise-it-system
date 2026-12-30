@@ -10,4 +10,6 @@ public class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
 
     public Guid? Id => Guid.TryParse(User?.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
     public bool IsAdmin => User?.IsInRole(Roles.Admin) ?? false;
+    public bool IsAgent => User?.IsInRole(Roles.Agent) ?? false;
+    public bool SeesPay => IsAdmin || (User?.IsInRole(Roles.HR) ?? false);
 }

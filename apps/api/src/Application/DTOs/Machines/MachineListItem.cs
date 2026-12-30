@@ -9,6 +9,7 @@ public record MachineListItem(
     string? Cpu,
     int? RamMb,
     string Status,
+    string ContainerType,
     string? AssignedEmployeeId,
     string? AssignedEmployeeName,
     DateTimeOffset RegisteredAt,

@@ -1,8 +1,9 @@
+import { Dropdown } from '@/components/Dropdown';
 import { LoadingState, ErrorState } from '@/components/PageState';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Settings2, Eye, Trash2, ChevronDown, List, LayoutGrid, Undo2, Search } from 'lucide-react';
+import { Plus, Settings2, Eye, Trash2, List, LayoutGrid, Undo2, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { useMachines } from '@/features/machines/useMachines';
 import { MachineList } from '@/features/machines/MachineList';
@@ -17,7 +18,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePermissions } from '@/lib/permissions';
 import { restorePlan } from '@/features/canvas/restorePlan';
-import { cn } from '@/lib/utils';
 import type { CanvasLayoutDto, CanvasData } from '@enterprise-it/shared';
 
 export function MachinesPage() {
@@ -69,14 +69,14 @@ export function MachinesPage() {
   function handleSave(newData: CanvasData) {
     if (!selectedLayout) return;
     setHistory((h) => [...h.slice(-49), selectedLayout.layoutJson]);
-    void savePlan(selectedLayout.id, JSON.stringify(newData));
+    void savePlan(selectedLayout, JSON.stringify(restorePlan(newData, JSON.parse(selectedLayout.layoutJson))));
   }
 
   function undo() {
     const before = history[history.length - 1];
     if (!before || !selectedLayout) return;
     setHistory((h) => h.slice(0, -1));
-    void savePlan(selectedLayout.id, JSON.stringify(restorePlan({ rooms: [], ...JSON.parse(before) }, { rooms: [], ...JSON.parse(selectedLayout.layoutJson) })));
+    void savePlan(selectedLayout, JSON.stringify(restorePlan({ rooms: [], ...JSON.parse(before) }, { rooms: [], ...JSON.parse(selectedLayout.layoutJson) })));
   }
   const undoRef = useRef(undo);
   undoRef.current = undo;
@@ -212,7 +212,7 @@ export function MachinesPage() {
         <div className="flex items-center gap-3">
           <div>
             <h1 className="text-lg font-semibold text-foreground">Machines</h1>
-            <p className="text-xs text-muted-foreground mt-0.5 whitespace-nowrap">{machines.length} machine{machines.length !== 1 ? 's' : ''} registered</p>
+            <p className="text-sm text-muted-foreground mt-0.5">Every PC, live, on the floor plan or in a list</p>
           </div>
 
           <div role="group" aria-label="View" className="flex gap-1 p-0.5 rounded-lg bg-card ring-1 ring-foreground/10">
@@ -226,23 +226,9 @@ export function MachinesPage() {
 
           {/* ── #2 Floor / layout selector ── */}
           {!isList && layouts.length > 0 && (
-            <div className="relative flex items-center">
-              <select
-                aria-label="Floor layout"
-                value={selectedLayout?.id ?? ''}
-                onChange={(e) => {
-                  setSelectedLayoutId(e.target.value);
-                  localStorage.setItem('canvas:lastLayoutId', e.target.value);
-                  setManageMode(false);
-                }}
-                className="appearance-none pl-3 pr-8 py-1.5 text-xs bg-card border rounded-lg text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-ring transition-colors"
-              >
-                {layouts.map((l) => (
-                  <option key={l.id} value={l.id}>{l.department} — Floor {l.floor}</option>
-                ))}
-              </select>
-              <ChevronDown size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-            </div>
+            <Dropdown label="Floor layout" className="w-auto bg-card" value={selectedLayout?.id ?? ''}
+              onChange={(id) => { setSelectedLayoutId(id); localStorage.setItem('canvas:lastLayoutId', id); setManageMode(false); }}
+              options={layouts.map((l) => [l.id, `${l.department} — Floor ${l.floor}`] as const)} />
           )}
         </div>
 
@@ -265,7 +251,6 @@ export function MachinesPage() {
                 size="sm"
                 variant={manageMode ? 'default' : 'outline'}
                 onClick={() => setManageMode((v) => !v)}
-                className={cn(manageMode && 'bg-blue-600 hover:bg-blue-500 text-white')}
               >
                 {manageMode ? <Settings2 size={13} /> : <Eye size={13} />}
                 {manageMode ? 'Managing' : 'Manage'}
@@ -275,14 +260,14 @@ export function MachinesPage() {
                 size="icon"
                 className="h-7 w-7 text-muted-foreground hover:text-red-400 hover:bg-red-900/20"
                 onClick={() => setDeleteTarget(selectedLayout)}
-                title="Delete current layout"
+                title="Delete this floor plan"
               >
                 <Trash2 size={13} />
               </Button>
             </>
           )}
           {canEdit && <Button variant="outline" size="sm" onClick={() => setShowCreate(true)}>
-            <Plus size={13} /> New Layout
+            <Plus size={13} /> New floor plan
           </Button>}
         </div>}
       </div>
@@ -291,8 +276,8 @@ export function MachinesPage() {
       {isList ? <MachineList /> : layouts.length === 0 && !showCreate ? (
         <div className="flex flex-col items-center justify-center flex-1 gap-3 text-muted-foreground">
           <p className="text-sm">No floor plans yet.</p>
-          {canEdit && <Button size="sm" className="bg-blue-600 hover:bg-blue-500 text-white" onClick={() => setShowCreate(true)}>
-            <Plus size={13} /> Create first layout
+          {canEdit && <Button size="sm" onClick={() => setShowCreate(true)}>
+            <Plus size={13} /> Create the first one
           </Button>}
         </div>
       ) : selectedLayout ? (
@@ -313,7 +298,7 @@ export function MachinesPage() {
       <Dialog open={showCreate} onOpenChange={(open) => { if (!open) { setShowCreate(false); setNewDept(''); setNewFloor('1'); } }}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>New Floor Layout</DialogTitle>
+            <DialogTitle>New floor plan</DialogTitle>
             <DialogDescription>Create a floor plan for a department.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -351,7 +336,7 @@ export function MachinesPage() {
               size="sm"
               onClick={handleCreate}
               disabled={!newDept.trim() || createCanvas.isPending}
-              className="bg-blue-600 hover:bg-blue-500 text-white"
+             
             >
               {createCanvas.isPending ? 'Creating…' : 'Create'}
             </Button>

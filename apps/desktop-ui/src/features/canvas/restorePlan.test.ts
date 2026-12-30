@@ -10,7 +10,12 @@ test('keeps the PC placed after the undone change', () => {
   expect(pcs(restorePlan(plan(['a', null]), plan(['a', 'pc1'])))).toEqual(['pc1']);
 });
 
-test('a deleted desk comes back with its PC, unless that PC moved elsewhere', () => {
-  expect(pcs(restorePlan(plan(['a', 'pc1'], ['b', 'pc2']), plan(['b', 'pc2'])))).toEqual(['pc1', 'pc2']);
+test('undo cannot restore historical assignments', () => {
+  expect(pcs(restorePlan(plan(['a', 'pc1'], ['b', 'pc2']), plan(['b', 'pc2'])))).toEqual([null, 'pc2']);
   expect(pcs(restorePlan(plan(['a', 'pc1'], ['b', null]), plan(['b', 'pending:pc1'])))).toEqual([null, 'pending:pc1']);
+});
+
+test('geometry saves strip both pending overlays and preserve displaced occupants', () => {
+  expect(pcs(restorePlan(plan(['a', 'pending-out:x'], ['b', 'pending:x'], ['c', 'pending:y']),
+    plan(['a', 'x'], ['b', 'z'])))).toEqual(['x', 'z', null]);
 });

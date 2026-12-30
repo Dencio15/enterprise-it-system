@@ -10,6 +10,9 @@ public class InventoryRepository(AppDbContext db) : IInventoryRepository
     public async Task<IReadOnlyList<Inventory>> GetAllAsync(CancellationToken ct = default) =>
         await db.Inventory.OrderBy(i => i.Name).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Inventory>> GetByMachineAsync(Guid machineId, CancellationToken ct = default) =>
+        await db.Inventory.Where(i => i.AssignedMachineId == machineId).ToListAsync(ct);
+
     public Task<Inventory?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
         db.Inventory.FindAsync([id], ct).AsTask();
 

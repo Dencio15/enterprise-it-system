@@ -62,17 +62,14 @@ impl MetricsCollector {
             .filter(|d| !d.is_removable() && d.total_space() > 0)
             .map(|d| (d.available_space() as f64 / d.total_space() as f64 * 100.0) as i16)
             .min();
-        let disk_gb = disks
-            .iter()
-            .map(|d| d.total_space())
-            .sum::<u64>();
-        let disk_gb = (disk_gb / 1024 / 1024 / 1024) as i16;
+        let disk_gb = disks.iter().map(|d| d.total_space()).sum::<u64>();
+        let disk_gb = (disk_gb / 1024 / 1024 / 1024).min(i16::MAX as u64) as i16;
 
         // Sum all non-loopback interfaces
         let (net_up, net_down) = self
             .networks
             .iter()
-            .filter(|(name, _)| !name.contains("Loopback") && !name.contains("lo"))
+            .filter(|(name, _)| !name.to_lowercase().contains("loopback") && name.as_str() != "lo")
             .fold((0i64, 0i64), |(up, dn), (_, data)| {
                 (up + data.transmitted() as i64, dn + data.received() as i64)
             });

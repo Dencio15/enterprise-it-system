@@ -4,6 +4,7 @@ using EnterpriseIT.Application.Features.Inventory.Create;
 using EnterpriseIT.Application.Features.Inventory.Delete;
 using EnterpriseIT.Application.Features.Inventory.GetAll;
 using EnterpriseIT.Application.Features.Inventory.Update;
+using EnterpriseIT.Application.Features.Inventory.Move;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace EnterpriseIT.Api.Controllers;
 
 [ApiController]
-[Authorize]
+[Authorize(Roles = Roles.ItReaders)]
 public class InventoryController(ISender sender) : ControllerBase
 {
     [HttpGet("/api/inventory")]
@@ -41,6 +42,18 @@ public class InventoryController(ISender sender) : ControllerBase
         return Ok(result.Value);
     }
 
+    /// <summary>Creates the task to bring an item to a PC, or to take it away.</summary>
+    [Authorize(Roles = Roles.Editors)]
+    [HttpPost("/api/inventory/{id:guid}/move")]
+    public async Task<IActionResult> Move(Guid id, [FromBody] MoveInventoryBody body, CancellationToken ct)
+    {
+        var result = await sender.Send(new RequestItemMoveCommand(id, body.MachineId, body.Reason), ct);
+        if (result.IsSuccess) return Ok(result.Value);
+        var error = result.Errors[0].Message;
+        return error.Contains("not found") ? NotFound(new { error }) : BadRequest(new { error });
+    }
+
+    /// <summary>Sets the PC at once, without a task. For importing what already stands somewhere.</summary>
     [Authorize(Roles = Roles.Editors)]
     [HttpPut("/api/inventory/{id:guid}/machine")]
     public async Task<IActionResult> Assign(Guid id, [FromBody] AssignInventoryBody body, CancellationToken ct)
@@ -63,4 +76,5 @@ public class InventoryController(ISender sender) : ControllerBase
 }
 
 public record AssignInventoryBody(Guid? MachineId);
+public record MoveInventoryBody(Guid? MachineId, string? Reason);
 public record UpdateInventoryBody(string Name, string? Type, string? SerialNumber);

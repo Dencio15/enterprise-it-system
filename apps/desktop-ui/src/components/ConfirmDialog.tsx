@@ -50,7 +50,7 @@ export function ConfirmDialog({ open, onClose, title, children, action, safe, ca
         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{cancel}</AlertDialogCancel>
-          <Button onClick={confirm} disabled={busy} className={`h-9 text-white ${safe ? 'bg-blue-600 hover:bg-blue-500' : 'bg-red-600 hover:bg-red-500'}`}>
+          <Button onClick={confirm} disabled={busy} variant={safe ? 'default' : 'danger'} className="h-9">
             {busy ? 'Working…' : shown.current.action}
           </Button>
         </AlertDialogFooter>

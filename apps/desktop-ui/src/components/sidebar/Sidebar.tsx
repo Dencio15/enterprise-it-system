@@ -1,9 +1,12 @@
+import { signOut } from '@/features/auth/session';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ProfileDialog } from '@/features/account/ProfileDialog';
+import { SettingsDialog } from '@/features/account/SettingsDialog';
 import * as React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Monitor, Users, Package, LayoutDashboard, ClipboardList, ShieldCheck,
-  FileCheck, ScrollText, Settings, PanelLeftClose, LogOut, ChevronsUpDown, UserCircle, Settings2,
+  FileCheck, KeyRound, LifeBuoy, ScrollText, PanelLeftClose, LogOut, ChevronsUpDown, UserCircle, Settings2,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
@@ -38,16 +41,17 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 
 // ── Nav data ──────────────────────────────────────────────────
 
-const navItems: { to: string; icon: LucideIcon; label: string; adminOnly?: boolean }[] = [
+const navItems: { to: string; icon: LucideIcon; label: string }[] = [
   { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard'         },
   { to: '/machines',  icon: Monitor,         label: 'Machines'          },
   { to: '/employees', icon: Users,           label: 'Employees'         },
   { to: '/inventory', icon: Package,         label: 'Inventory'         },
   { to: '/tasks',     icon: ClipboardList,   label: 'Tasks'             },
-  { to: '/users',     icon: ShieldCheck,     label: 'Users', adminOnly: true },
-  { to: '/forms',     icon: FileCheck,       label: 'Forms & Approvals' },
-  { to: '/audit',     icon: ScrollText,      label: 'Audit Log', adminOnly: true },
-  { to: '/settings',  icon: Settings,        label: 'Settings'          },
+  { to: '/tickets',   icon: LifeBuoy,        label: 'Helpdesk'          },
+  { to: '/forms',     icon: FileCheck,       label: 'Forms and approvals' },
+  { to: '/users',     icon: ShieldCheck,     label: 'Users'             },
+  { to: '/permissions', icon: KeyRound,      label: 'Permissions'       },
+  { to: '/audit',     icon: ScrollText,      label: 'Audit log' },
 ];
 
 // ── Nav item ──────────────────────────────────────────────────
@@ -85,17 +89,18 @@ function NavItem({ to, icon: Icon, label, open }: { to: string; icon: LucideIcon
 
 export function Sidebar() {
   const { open, setOpen } = useSidebar();
-  const { username, role, logout } = useAuthStore();
-  const { isAdmin } = usePermissions();
+  const { username, role } = useAuthStore();
+  const { pages, canEdit } = usePermissions();
   const roleName = role ? ROLE_NAMES[role] : '';
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [logoutOpen, setLogoutOpen] = React.useState(false);
+  const [dialog, setDialog] = React.useState<'profile' | 'settings' | null>(null);
 
   const initials = username ? username.slice(0, 2).toUpperCase() : '?';
 
   function handleLogout() {
-    logout();
+    void signOut();
     qc.clear();
     navigate('/login', { replace: true });
   }
@@ -159,7 +164,7 @@ export function Sidebar() {
         {/* Navigation */}
         <nav className="flex-1 py-3 overflow-x-hidden overflow-y-auto">
           <ul className={cn('flex flex-col gap-1', open ? 'px-2' : 'items-center px-2.5')}>
-            {navItems.filter((item) => isAdmin || !item.adminOnly).map(({ to, icon, label }) => (
+            {navItems.filter((item) => pages.includes(item.to.slice(1))).map(({ to, icon, label }) => (
               <li key={to} className="w-full">
                 <NavItem to={to} icon={icon} label={label} open={open} />
               </li>
@@ -169,7 +174,8 @@ export function Sidebar() {
 
         {/* User footer */}
         <div className="shrink-0 border-t border-[hsl(var(--sidebar-border))] p-2">
-          <DropdownMenu>
+          {/* Not modal: its lock on the page would stay behind after a dialog opened from it */}
+          <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <button className={cn(
                 'flex w-full items-center rounded-lg py-2 transition-colors duration-200',
@@ -215,12 +221,12 @@ export function Sidebar() {
               <DropdownMenuSeparator />
 
               <DropdownMenuGroup>
-                <DropdownMenuItem onClick={() => navigate('/profile')} className="cursor-pointer">
+                <DropdownMenuItem onClick={() => setDialog('profile')} className="cursor-pointer">
                   <UserCircle size={14} /> Profile
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate('/settings')} className="cursor-pointer">
+                {canEdit && <DropdownMenuItem onClick={() => setDialog('settings')} className="cursor-pointer">
                   <Settings2 size={14} /> Settings
-                </DropdownMenuItem>
+                </DropdownMenuItem>}
               </DropdownMenuGroup>
 
               <DropdownMenuSeparator />
@@ -238,6 +244,8 @@ export function Sidebar() {
         </div>
       </aside>
 
+      {dialog === 'profile' && <ProfileDialog onClose={() => setDialog(null)} />}
+      {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
       <ConfirmDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} title="Sign out?" action="Sign out" safe onConfirm={handleLogout}>
         You need to sign in again to use the app.
       </ConfirmDialog>

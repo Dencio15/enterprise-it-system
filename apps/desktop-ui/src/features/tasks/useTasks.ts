@@ -36,9 +36,14 @@ export function useUpdateTaskStatus() {
       }, token),
     onSuccess: (_, vars) => {
       qc.invalidateQueries({ queryKey: ['tasks'] });
+      qc.invalidateQueries({ queryKey: ['inventory'] });
       qc.invalidateQueries({ queryKey: ['canvas'] });
       toast.success(vars.status === 'cancelled' ? 'Task cancelled' : `Task marked as ${vars.status}`);
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => {
+      void qc.invalidateQueries({ queryKey: ['tasks'] });
+      void qc.invalidateQueries({ queryKey: ['canvas'] });
+      toast.error(e.message, { duration: 10000 });
+    },
   });
 }

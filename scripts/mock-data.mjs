@@ -64,8 +64,9 @@ const PEOPLE = [
 ];
 const SUSPENDED = 12;
 const LEFT = [29, 30];
-// Sign-ins for trying out the two limited roles
-const USERS = [['mock.staff', 'ITStaff'], ['mock.viewer', 'Viewer']];
+// Sign-ins for trying out the limited roles
+// [sign-in name, role, number of the person in PEOPLE]
+const USERS = [['mock.staff', 'ITStaff', 1], ['mock.hr', 'HR', 11], ['mock.viewer', 'Viewer', 26], ['mock.agent', 'Agent', 7]];
 const USER_PASSWORD = process.env.MOCK_PASSWORD ?? 'Mock@1234';
 
 const ITEMS = [
@@ -98,8 +99,8 @@ async function seed() {
     await call('PUT', `/employees/${saved.id}`, body);
     people.push(saved.id);
   }
-  for (const [username, role] of USERS) {
-    if (!users.some((u) => u.username === username)) await call('POST', '/users', { username, email: `${username}${MAIL}`, password: USER_PASSWORD, role });
+  for (const [username, role, person] of USERS) {
+    if (!users.some((u) => u.username === username)) await call('POST', '/users', { username, email: `${username}${MAIL}`, password: USER_PASSWORD, role, employeeId: people[person - 1] });
   }
 
   const pcs = [];
@@ -232,13 +233,18 @@ async function clean() {
     const plan = JSON.parse(layout.layoutJson);
     const slots = (plan.rooms ?? []).flatMap((r) => r.slots).filter((s) => mine.has(s.machineId?.replace(/^pending(-out)?:/, '')));
     if (slots.length === 0) continue;
-    for (const s of slots) s.machineId = null;
-    await call('PUT', `/canvas/${layout.id}`, { layoutJson: JSON.stringify(plan), clientUpdatedAt: layout.updatedAt });
+    for (const slot of slots) {
+      const task = await call('POST', '/machines/' + slot.machineId + '/tasks', {
+        action: 'unassign', payload: JSON.stringify({ layoutId: layout.id, slotId: slot.id, reason: 'Removing mock data' }),
+      });
+      await call('PATCH', '/tasks/' + task.id + '/status', { status: 'completed' });
+    }
   }
   sql(`
     delete from "Tasks" where "MachineId" in (select "Id" from "Machines" where "MacAddress" like '${MAC}%');
     delete from "Machines" where "MacAddress" like '${MAC}%';
     delete from "Inventory" where "SerialNumber" like '${SERIAL}%';
+    delete from "Tickets" where "CreatedById" in (select "Id" from "Users" where "Username" in (${USERS.map(([name]) => `'${name}'`).join(',')}));
     delete from "Users" where "Username" in (${USERS.map(([name]) => `'${name}'`).join(',')});
     delete from employees where email like '%${MAIL}';`);
   console.log('Mock data removed. Audit log entries stay.');

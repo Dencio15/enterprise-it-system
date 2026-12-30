@@ -23,7 +23,7 @@ public class CreateEmployeeCommandHandler(IEmployeeRepository repo, ICurrentUser
         var employee = Employee.Create(
             r.FirstName, r.LastName, r.Email,
             r.Role, r.Status, r.Position, r.Department,
-            caller.IsAdmin ? r.SalaryType : null, caller.IsAdmin ? r.SalaryRate : null, caller.IsAdmin ? r.CommissionRate : null,
+            caller.SeesPay ? r.SalaryType : null, caller.SeesPay ? r.SalaryRate : null, caller.SeesPay ? r.CommissionRate : null,
             r.HireDate, r.TerminationDate, r.Notes);
 
         await repo.AddAsync(employee, ct);

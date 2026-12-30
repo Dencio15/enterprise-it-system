@@ -20,7 +20,7 @@ public class EndRemoteCommandHandler(IRemoteSessions sessions, IRemoteViewer vie
         {
             if (!sessions.Remove(session)) continue;
             var length = session.AllowedAt is { } start ? $"{(DateTimeOffset.UtcNow - start).TotalSeconds:F0} seconds" : "never started";
-            await audit.LogAsync("Machine.RemoteEnded", "Machine", session.MachineId, session.UserId, $"machine={session.Hostname} {length}: {r.Reason}", ct);
+            await audit.LogAsync("Machine.RemoteEnded", "Machine", session.MachineId, session.UserId, $"machine={session.Hostname} length={length} reason={r.Reason}", ct);
             await viewer.EndedAsync(session, r.Reason, ct);
             // Last: a PC that just dropped off can make this fail, and it stops by itself then
             await agents.SendAsync(session.MachineId, new { type = "remoteEnd", sessionId = session.Id }, ct);

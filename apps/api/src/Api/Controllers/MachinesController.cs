@@ -1,3 +1,4 @@
+using EnterpriseIT.Api.WebSockets;
 using EnterpriseIT.Application.Features.Machines.AssignEmployee;
 using EnterpriseIT.Application.Features.Machines.Delete;
 using EnterpriseIT.Application.Features.Machines.GetAlerts;
@@ -14,10 +15,10 @@ using Microsoft.AspNetCore.Mvc;
 namespace EnterpriseIT.Api.Controllers;
 
 [ApiController]
-public class MachinesController(ISender sender) : ControllerBase
+public class MachinesController(ISender sender, IAgentConnectionManager connections) : ControllerBase
 {
     /// <summary>Returns all registered machines. Requires JWT auth.</summary>
-    [Authorize]
+    [Authorize(Roles = Roles.ItReaders)]
     [HttpGet("/api/machines")]
     public async Task<IActionResult> GetAll(CancellationToken ct)
     {
@@ -25,12 +26,12 @@ public class MachinesController(ISender sender) : ControllerBase
         return Ok(result.Value);
     }
 
-    [Authorize]
+    [Authorize(Roles = Roles.ItReaders)]
     [HttpGet("/api/machines/alerts")]
     public async Task<IActionResult> GetAlerts(CancellationToken ct) =>
         Ok((await sender.Send(new GetMachineAlertsQuery(), ct)).Value);
 
-    [Authorize]
+    [Authorize(Roles = Roles.ItReaders)]
     [HttpGet("/api/machines/{id:guid}/metrics")]
     public async Task<IActionResult> GetMetrics(Guid id, [FromQuery] int limit = 60, CancellationToken ct = default)
     {
@@ -46,8 +47,18 @@ public class MachinesController(ISender sender) : ControllerBase
     /// <summary>Lets a reinstalled PC register again. Its old key stops working.</summary>
     [Authorize(Roles = Roles.Admin)]
     [HttpPost("/api/machines/{id:guid}/reset-key")]
-    public async Task<IActionResult> ResetKey(Guid id, CancellationToken ct) =>
-        NoContentOrError(await sender.Send(new ResetMachineKeyCommand(id), ct));
+    public async Task<IActionResult> ResetKey(Guid id, CancellationToken ct)
+    {
+        var gate = connections.Gate(id);
+        await gate.WaitAsync(ct);
+        try
+        {
+            var result = await sender.Send(new ResetMachineKeyCommand(id), ct);
+            if (result.IsSuccess) connections.Abort(id);
+            return NoContentOrError(result);
+        }
+        finally { gate.Release(); }
+    }
 
     [Authorize(Roles = Roles.Admin)]
     [HttpDelete("/api/machines/{id:guid}")]

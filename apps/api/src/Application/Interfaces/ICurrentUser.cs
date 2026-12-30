@@ -5,4 +5,6 @@ public interface ICurrentUser
 {
     Guid? Id { get; }
     bool IsAdmin { get; }
+    bool SeesPay { get; }
+    bool IsAgent { get; }
 }

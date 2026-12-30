@@ -16,6 +16,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Form> Forms => Set<Form>();
     public DbSet<UserSettings> UserSettings => Set<UserSettings>();
+    public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<FormActionToken> FormActionTokens => Set<FormActionToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

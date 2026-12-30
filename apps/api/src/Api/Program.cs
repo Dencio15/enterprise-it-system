@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.SignalR;
 using System.Security.Claims;
 using System.Text;
 using EnterpriseIT.Api.Hubs;
@@ -30,6 +31,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuer = true,
             ValidateAudience = true,
             ValidateLifetime = true,
+            ClockSkew = TimeSpan.Zero,
             ValidateIssuerSigningKey = true,
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
             ValidAudience = builder.Configuration["Jwt:Audience"],
@@ -41,13 +43,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             // Role and active state come from the database on every request, so a change works at once
             OnTokenValidated = async context =>
             {
-                var users = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
-                var id = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
-                var user = Guid.TryParse(id, out var userId)
-                    ? await users.GetByIdAsync(userId, context.HttpContext.RequestAborted)
-                    : null;
-                if (user is not { IsActive: true }) { context.Fail("This account is not active."); return; }
-                ((ClaimsIdentity)context.Principal!.Identity!).AddClaim(new Claim(ClaimTypes.Role, user.Role));
+                var sessions = context.HttpContext.RequestServices.GetRequiredService<LoginSessions>();
+                var id = LoginSessions.SessionId(context.Principal);
+                var state = id == null ? null : await sessions.ReadAsync(id.Value, context.HttpContext.RequestAborted);
+                if (state == null || context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier) != state.UserId.ToString())
+                {
+                    context.Fail("Session ended.");
+                    return;
+                }
+                var identity = (ClaimsIdentity)context.Principal.Identity!;
+                foreach (var claim in identity.FindAll(ClaimTypes.Role).ToList()) identity.RemoveClaim(claim);
+                identity.AddClaim(new Claim(ClaimTypes.Role, state.Role));
+                context.HttpContext.Items[typeof(LoginSessions.State)] = state;
             },
             // SignalR hubs receive JWT from query string
             OnMessageReceived = context =>
@@ -64,6 +71,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorization();
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<LoginSessions>();
+builder.Services.AddScoped<ILoginSessions>(sp => sp.GetRequiredService<LoginSessions>());
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 builder.Services.AddDataProtection().SetApplicationName("EnterpriseIT");
 builder.Services.AddSingleton<ISecretProtector, SecretProtector>();
@@ -75,7 +84,7 @@ builder.Services.AddMediatR(cfg =>
         typeof(EnterpriseIT.Application.AssemblyMarker).Assembly));
 
 // SignalR
-builder.Services.AddSignalR();
+builder.Services.AddSignalR(options => options.AddFilter<SessionFilter>());
 
 // SignalR task notifier
 builder.Services.AddTransient<ITaskNotifier, SignalRTaskNotifier>();
@@ -131,6 +140,21 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors();
+app.Use(async (context, next) =>
+{
+    try { await next(); }
+    catch (DbUpdateException e) when (context.Request.Path == "/api/agent/register" &&
+        e.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+    {
+        context.Response.StatusCode = StatusCodes.Status409Conflict;
+        await context.Response.WriteAsJsonAsync(new { error = "Registration changed concurrently. Retry with the same enrollment key." });
+    }
+    catch (DbUpdateConcurrencyException) when (!context.Response.HasStarted)
+    {
+        context.Response.StatusCode = StatusCodes.Status409Conflict;
+        await context.Response.WriteAsJsonAsync(new { error = "The plan or task changed. Refresh and review the latest version before retrying." });
+    }
+});
 // An agent that vanished without closing (power cut, cable) is dropped after a missed ping
 app.UseWebSockets(new WebSocketOptions
 {
@@ -145,9 +169,8 @@ app.Use(async (context, next) =>
 {
     if (context.Request.Path == "/ws/agent" && context.WebSockets.IsWebSocketRequest)
     {
-        var ws = await context.WebSockets.AcceptWebSocketAsync();
         var handler = context.RequestServices.GetRequiredService<AgentWebSocketHandler>();
-        await handler.HandleAsync(context, ws);
+        await handler.HandleAsync(context);
     }
     else
     {
@@ -156,6 +179,6 @@ app.Use(async (context, next) =>
 });
 
 app.MapControllers();
-app.MapHub<MachineHub>("/hubs/machines");
+app.MapHub<MachineHub>("/hubs/machines", options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

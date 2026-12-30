@@ -1,12 +1,13 @@
 using EnterpriseIT.Application.Features.Remote;
 using EnterpriseIT.Application.Interfaces;
+using EnterpriseIT.Domain.Entities;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
 namespace EnterpriseIT.Api.Hubs;
 
-[Authorize]
+[Authorize(Roles = Roles.ItReaders)]
 public class MachineHub(ISender sender, IRemoteSessions remote, IAgentNotifier agents) : Hub
 {
     public async Task SubscribeToMachine(string machineId) =>
@@ -16,12 +17,14 @@ public class MachineHub(ISender sender, IRemoteSessions remote, IAgentNotifier a
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"machine-{machineId}");
 
     /// <summary>Asks the PC for one more picture. The app does this after showing the last one, so a slow network never builds a queue.</summary>
+    [Authorize(Roles = Roles.Editors)]
     public async Task RemoteNext(Guid machineId)
     {
         if (MySession(machineId) is { } s)
             await agents.SendAsync(machineId, new { type = "remoteNext", sessionId = s.Id });
     }
 
+    [Authorize(Roles = Roles.Editors)]
     public async Task RemoteInput(Guid machineId, RemoteInputEvent[] events)
     {
         if (MySession(machineId) is { Control: true } s)

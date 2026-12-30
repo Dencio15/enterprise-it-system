@@ -1,7 +1,7 @@
 import type { Machine, MachineStatus } from '@enterprise-it/shared';
 
-/** Online machines last: the ones that need a look come first, then by name. */
-const ORDER: Record<MachineStatus, number> = { Offline: 0, Pending: 1, Online: 2 };
+/** Online machines first, then by name. The dashboard lists the ones that need a look. */
+const ORDER: Record<MachineStatus, number> = { Online: 0, Pending: 1, Offline: 2 };
 
 export function filterMachines(machines: Machine[], query: string, status: MachineStatus | null): Machine[] {
   const q = query.trim().toLowerCase();

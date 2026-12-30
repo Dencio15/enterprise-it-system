@@ -9,6 +9,7 @@ public class CanvasLayoutConfiguration : IEntityTypeConfiguration<CanvasLayout>
     public void Configure(EntityTypeBuilder<CanvasLayout> builder)
     {
         builder.HasKey(c => c.Id);
+        builder.Property(c => c.UpdatedAt).IsConcurrencyToken();
         builder.Property(c => c.Department).HasMaxLength(100).IsRequired();
         builder.Property(c => c.LayoutJson).HasColumnType("jsonb").IsRequired();
 

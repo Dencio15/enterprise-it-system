@@ -10,5 +10,6 @@ public record RegisterMachineCommand(
     string? Os,
     string? Cpu,
     int? Ram,
-    string? Ip
+    string? Ip,
+    string? EnrollmentKey = null
 ) : IRequest<Result<RegisterMachineResponse>>;

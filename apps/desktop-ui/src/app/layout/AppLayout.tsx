@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { WifiOff } from 'lucide-react';
 import { useMachineStore } from '@/store/machineStore';
 import { Outlet } from 'react-router-dom';
+import { usePermissions } from '@/lib/permissions';
 import { Sidebar, SidebarProvider } from '@/components/sidebar/Sidebar';
 import { useMachineHub } from '@/lib/signalr/machineHub';
 
@@ -23,13 +24,14 @@ function ConnectionNotice() {
 }
 
 export function AppLayout() {
-  useMachineHub();
+  const isIT = usePermissions().pages.includes('machines');
+  useMachineHub(isIT);
 
   return (
     <SidebarProvider>
       <Sidebar />
       <main className="flex-1 min-w-0 overflow-auto p-6">
-        <ConnectionNotice />
+        {isIT && <ConnectionNotice />}
         <Outlet />
       </main>
     </SidebarProvider>

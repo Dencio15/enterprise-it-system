@@ -2,6 +2,8 @@
 api_url       = "http://localhost:5064"
 ws_url        = "ws://localhost:5064/ws/agent"
 machine_token = ""          # populated automatically on first registration
+machine_mac   = ""          # pinned adapter after registration, e.g. 02:01:02:03:04:05
+# enrollment_key is generated while registering. Treat it and machine_token as secrets.
 log_level     = "info"
 metrics_interval_secs  = 5
 heartbeat_interval_secs = 30

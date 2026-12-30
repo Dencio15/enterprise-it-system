@@ -16,6 +16,9 @@ public class SaveCanvasLayoutCommandHandler(ICanvasRepository repo, IAuditServic
 
         try
         {
+            if (layout.UpdatedAt == request.ClientUpdatedAt &&
+                !Placement.SameAssignments(layout.LayoutJson, request.LayoutJson))
+                return Result.Fail<CanvasLayoutDto>("Invalid plan or changed occupants. Use assignment tasks to move or unassign PCs before removing desks.");
             layout.UpdateLayout(request.LayoutJson, request.ClientUpdatedAt);
         }
         catch (InvalidOperationException ex)

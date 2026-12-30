@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace EnterpriseIT.Api.Controllers;
 
 [ApiController]
-[Authorize]
+[Authorize(Roles = Roles.ItReaders)]
 public class CanvasController(ISender sender) : ControllerBase
 {
     [HttpGet("/api/canvas")]

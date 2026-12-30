@@ -1,3 +1,4 @@
+import { signOut } from '@/features/auth/session';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { Role, UserDto } from '@enterprise-it/shared';
@@ -66,7 +67,12 @@ export function useChangePassword() {
   return useMutation({
     mutationFn: ({ id, newPassword, currentPassword }: { id: string; newPassword: string; currentPassword?: string }) =>
       request<void>(`/api/users/${id}/password`, { method: 'PATCH', body: JSON.stringify({ newPassword, currentPassword }) }, token),
-    onSuccess: () => toast.success('Password updated'),
+    onSuccess: (_, { id }) => {
+      if (id === useAuthStore.getState().userId && token === useAuthStore.getState().token) {
+        void signOut();
+        toast.success('Password updated. Sign in again.');
+      } else toast.success('Password updated');
+    },
     onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed to update password'),
   });
 }

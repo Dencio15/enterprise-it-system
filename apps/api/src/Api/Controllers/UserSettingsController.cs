@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using EnterpriseIT.Application.Features.UserSettings.Get;
 using EnterpriseIT.Application.Features.UserSettings.Upsert;
+using EnterpriseIT.Domain.Entities;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -8,7 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace EnterpriseIT.Api.Controllers;
 
 [ApiController]
-[Authorize]
+// Only the mail account that sends forms is kept here
+[Authorize(Roles = Roles.Editors)]
 [Route("api/user-settings")]
 public class UserSettingsController(ISender sender) : ControllerBase
 {

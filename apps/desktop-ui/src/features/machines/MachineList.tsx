@@ -1,12 +1,13 @@
+import { SearchBox, TableCard, TH } from '@/components/ListPage';
+import { Pagination, usePages } from '@/components/Pagination';
 import { LoadingState, ErrorState, EmptyState } from '@/components/PageState';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { MapPin, Monitor, Search } from 'lucide-react';
+import { MapPin, Monitor } from 'lucide-react';
 import type { Machine, MachineStatus } from '@enterprise-it/shared';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { useMachineStore } from '@/store/machineStore';
 import { CsvTools } from '@/components/csv/CsvTools';
 import { usePermissions } from '@/lib/permissions';
@@ -16,12 +17,11 @@ import { filterMachines } from './filterMachines';
 import { useMachines } from './useMachines';
 import { useMachineSubscription } from './useMachineSubscription';
 
-const STATUSES: MachineStatus[] = ['Offline', 'Pending', 'Online'];
-const HEAD = 'px-4 py-3 text-xs uppercase tracking-wider';
+const STATUSES: MachineStatus[] = ['Online', 'Offline', 'Pending'];
 
 const statusClass: Record<MachineStatus, string> = {
-  Online:  'bg-emerald-900/40 text-emerald-400 border-emerald-700/40',
-  Pending: 'bg-amber-900/40 text-amber-400 border-amber-700/40',
+  Online:  'bg-emerald-900/30 text-emerald-400 border-emerald-700/30',
+  Pending: 'bg-amber-900/30 text-amber-400 border-amber-700/30',
   Offline: 'bg-muted text-foreground/70 border-border',
 };
 
@@ -45,7 +45,8 @@ export function MachineList() {
 
   const { canEdit } = usePermissions();
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  // Only what is on screen counts, so a filter never hides a PC that is about to be restarted
+  const { rows: shown, pager } = usePages(rows, `${search}|${status}`);
+  // What a filter hides does not count. Picks on other pages do, and the bar above the table shows how many
   const selected = rows.filter((m) => picked.has(m.id));
   const toggle = (ids: string[], on: boolean) => setPicked((prev) => {
     const next = new Set(prev);
@@ -64,16 +65,7 @@ export function MachineList() {
       {isError && <p role="alert" className="text-sm text-red-400">Couldn't refresh machines. This list may be out of date.</p>}
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-xs">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-          <Input
-            value={search}
-            onChange={(e) => setParam('q', e.target.value)}
-            placeholder="Search name, IP, MAC, OS or employee…"
-            aria-label="Search machines"
-            className="pl-8 text-xs"
-          />
-        </div>
+        <SearchBox value={search} onChange={(v) => setParam('q', v)} placeholder="Search name, IP, MAC, OS or employee…" label="Search machines" />
         <div role="group" aria-label="Filter by status" className="flex gap-1">
           {[null, ...STATUSES].map((s) => (
             <Button
@@ -97,20 +89,20 @@ export function MachineList() {
 
       {selected.length > 0 && <BulkActions selected={selected} onDone={() => setPicked(new Set())} />}
 
-      <div className="bg-card rounded-xl overflow-hidden ring-1 ring-foreground/10">
+      <TableCard tall>
         <Table>
           <TableHeader>
             <TableRow>
               {canEdit && <TableHead className="w-10 pl-4">
-                <input type="checkbox" aria-label="Select all shown PCs" className="accent-blue-500" checked={rows.length > 0 && selected.length === rows.length}
-                  onChange={(e) => toggle(rows.map((m) => m.id), e.target.checked)} />
+                <input type="checkbox" aria-label="Select all PCs on this page" className="accent-blue-500" checked={shown.length > 0 && shown.every((m) => picked.has(m.id))}
+                  onChange={(e) => toggle(shown.map((m) => m.id), e.target.checked)} />
               </TableHead>}
-              <TableHead className={HEAD}>Machine</TableHead>
-              <TableHead className={HEAD}>Status</TableHead>
-              <TableHead className={cn(HEAD, 'text-right')}>CPU</TableHead>
-              <TableHead className={cn(HEAD, 'text-right')}>RAM</TableHead>
-              <TableHead className={HEAD}>Employee</TableHead>
-              <TableHead className={HEAD}>Last seen</TableHead>
+              <TableHead className={`${TH} w-[20%]`}>Machine</TableHead>
+              <TableHead className={`${TH} w-[12%]`}>Status</TableHead>
+              <TableHead className={`${TH} w-[15%]`}>CPU</TableHead>
+              <TableHead className={`${TH} w-[15%]`}>RAM</TableHead>
+              <TableHead className={`${TH} w-[17%]`}>Employee</TableHead>
+              <TableHead className={`${TH} w-[17%]`}>Last seen</TableHead>
               <TableHead className="w-10" />
             </TableRow>
           </TableHeader>
@@ -127,10 +119,11 @@ export function MachineList() {
                   </button>
                 </TableCell>
               </TableRow>
-            ) : rows.map((m) => <MachineRow key={m.id} machine={m} picked={canEdit ? picked.has(m.id) : undefined} onPick={(on) => toggle([m.id], on)} />)}
+            ) : shown.map((m) => <MachineRow key={m.id} machine={m} picked={canEdit ? picked.has(m.id) : undefined} onPick={(on) => toggle([m.id], on)} />)}
           </TableBody>
         </Table>
-      </div>
+      </TableCard>
+      <Pagination {...pager} />
     </div>
   );
 }
@@ -176,8 +169,15 @@ function MachineRow({ machine, picked, onPick }: { machine: Machine; picked?: bo
 
 function Load({ pct }: { pct: number | null | undefined }) {
   return (
-    <TableCell className={cn('px-4 py-3 text-right tabular-nums', pct == null ? 'text-muted-foreground' : pct > 80 ? 'text-red-400' : pct > 60 ? 'text-amber-400' : 'text-foreground')}>
-      {pct != null ? `${pct}%` : '—'}
+    <TableCell className="px-4 py-3 text-xs tabular-nums text-muted-foreground">
+      {pct == null ? '—' : (
+        <div className="flex items-center gap-2">
+          <div className="w-12 h-1.5 overflow-hidden rounded-full bg-muted">
+            <div className={cn('h-full rounded-full transition-all', pct > 80 ? 'bg-red-400' : pct > 60 ? 'bg-amber-400' : 'bg-emerald-400')} style={{ width: `${pct}%` }} />
+          </div>
+          <span className={cn('w-8', pct > 80 && 'text-red-400')}>{pct}%</span>
+        </div>
+      )}
     </TableCell>
   );
 }

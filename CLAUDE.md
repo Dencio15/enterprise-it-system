@@ -168,6 +168,13 @@ Agent writes `machineToken` to `config.toml`. All subsequent requests use `Autho
 
 ---
 
+## ITEMS ON A PC
+
+Monitors, mice and so on move through tasks (`attach`, `detach`): `POST /api/inventory/{id}/move`. The item changes PC only when the task is completed.
+One PC takes 2 monitors and 1 mouse, keyboard, headset and webcam. The rule is `WorkstationKit.cs`; `kit.ts` in the app only shows it.
+
+---
+
 ## DATABASE NOTES
 
 ### Metrics retention (critical — do not skip)
@@ -211,8 +218,9 @@ Backend returns `409 Conflict` if it doesn't match — client must re-fetch and 
 
 ## ROLES
 
-`Admin` (everything), `ITStaff` (PCs, tasks, inventory, employees without pay, floor plans, forms), `Viewer` (read only).
-Every new write endpoint needs `[Authorize(Roles = Roles.Editors)]` or `Roles.Admin`. The role is read from the database on each request.
+`Admin` (everything; only Admin gets users, audit log, approving forms, removing PCs), `HR` (only employees, with pay), `ITStaff` (PCs, tasks, inventory, floor plans, forms, employees without pay), `Viewer` (reads what ITStaff sees), `Agent` (a person on the phones: only their own helpdesk tickets).
+Every account belongs to one employee. That is not the Rust agent, which has a machine token and no role.
+Every new endpoint needs a list from `Roles.cs`: `ItReaders`, `Editors`, `PeopleEditors` or `Admin`. A plain `[Authorize]` lets HR and Agent in too. The app's pages per role are in `lib/permissions.ts`. The role is read from the database on each request.
 
 ---
 

@@ -10,6 +10,6 @@ public interface IMachineRepository
     Task<Machine?> GetByIdAsync(Guid id, CancellationToken ct = default);
     Task AddAsync(Machine machine, CancellationToken ct = default);
     /// <summary>Removes the PC with its tasks and metrics.</summary>
-    Task DeleteWithHistoryAsync(Machine machine, CancellationToken ct = default);
+    Task StageDeleteWithHistoryAsync(Machine machine, CancellationToken ct = default);
     Task SaveChangesAsync(CancellationToken ct = default);
 }

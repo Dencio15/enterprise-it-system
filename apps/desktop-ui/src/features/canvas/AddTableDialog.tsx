@@ -41,7 +41,7 @@ export function AddTableDialog({ defaultName, onAdd, onCancel }: Props) {
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Add Table</DialogTitle>
+          <DialogTitle>Add table</DialogTitle>
           <DialogDescription>Configure a new table for the floor plan.</DialogDescription>
         </DialogHeader>
 
@@ -118,7 +118,7 @@ export function AddTableDialog({ defaultName, onAdd, onCancel }: Props) {
 
         <DialogFooter>
           <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
-          <Button size="sm" onClick={handleAdd} disabled={!name.trim()} className="text-white bg-blue-600 hover:bg-blue-500">Add Table</Button>
+          <Button size="sm" onClick={handleAdd} disabled={!name.trim()}>Add table</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

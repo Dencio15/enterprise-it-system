@@ -31,12 +31,18 @@ const admin = adminLogin.token;
 assert.equal(adminLogin.role, 'Admin');
 const user = async (role) => {
   const name = `${role}-${tag}`.toLowerCase();
-  const r = await call('POST', '/users', { username: name, email: `${name}@x.example`, password: 'first-pass', role }, admin);
+  const person = (await call('POST', '/employees', { firstName: role, lastName: tag, email: `${name}@x.example` }, admin)).data;
+  const r = await call('POST', '/users', { username: name, email: `${name}@x.example`, password: 'first-pass', role, employeeId: person.id }, admin);
   assert.equal(r.status, 200, r.error);
-  return { id: r.data.id, name, token: (await login(name, 'first-pass')).token };
+  return { id: r.data.id, name, employeeId: person.id, token: (await login(name, 'first-pass')).token };
 };
 const staff = await user('ITStaff');
 const viewer = await user('Viewer');
+const hr = await user('HR');
+const agent1 = await user('Agent');
+const account = (body) => call('POST', '/users', { username: `n-${tag}`, email: `n-${tag}@x.example`, password: 'first-pass', role: 'Agent', ...body }, admin);
+assert.match((await account({})).error, /Choose the employee/);
+assert.match((await account({ employeeId: hr.employeeId })).error, /already has an account/);
 const adminId = (await call('GET', '/users', null, admin)).data.find((u) => u.username === 'admin').id;
 
 assert.equal((await call('POST', '/users', { username: 'x', email: 'x', password: 'first-pass', role: 'Boss' }, admin)).status, 400);
@@ -44,6 +50,8 @@ assert.equal((await call('POST', '/users', { username: 'y', email: 'y', password
 assert.match((await call('PATCH', `/users/${adminId}/password`, { newPassword: 'stolen-pass' }, staff.token)).error, /Only an admin/);
 assert.match((await call('PATCH', `/users/${staff.id}/password`, { newPassword: 'second-pass' }, staff.token)).error, /current password/);
 assert.equal((await call('PATCH', `/users/${staff.id}/password`, { newPassword: 'second-pass', currentPassword: 'first-pass' }, staff.token)).status, 204);
+assert.equal((await call('GET', '/machines', null, staff.token)).status, 401);
+staff.token = (await login(staff.name, 'second-pass')).token;
 assert.match((await call('PATCH', `/users/${adminId}`, { username: 'z', email: 'z' }, staff.token)).error, /own profile/);
 assert.match((await call('PUT', `/users/${adminId}/role`, { role: 'Viewer' }, admin)).error, /own role/);
 done('only admins manage users; own password needs the old one');
@@ -54,6 +62,17 @@ for (const p of ['/employees', '/inventory', '/machines', '/tasks', '/canvas', '
 assert.equal((await call('GET', '/audit', null, staff.token)).status, 403);
 assert.equal((await call('POST', `/forms/${adminId}/approve`, {}, staff.token)).status, 403);
 done('viewers can look but not change; staff cannot approve or read the audit log');
+
+for (const p of ['/inventory', '/machines', '/machines/alerts', '/tasks', '/canvas', '/forms', '/user-settings', '/audit']) {
+  assert.equal((await call('GET', p, null, hr.token)).status, 403, `hr ${p}`);
+  assert.equal((await call('GET', p, null, admin)).status, 200, `admin ${p}`);
+}
+assert.equal((await fetch(`${API_URL}/hubs/machines/negotiate?negotiateVersion=1&access_token=${hr.token}`, { method: 'POST' })).status, 403, 'live connection');
+for (const u of [hr, staff, viewer]) assert.deepEqual((await call('GET', '/users', null, u.token)).data.map((x) => x.id), [u.id], 'only their own account');
+const hired = await call('POST', '/employees', { firstName: 'By', lastName: 'HR', email: `hired-${tag}@x.example`, salaryType: 'monthly', salaryRate: 50 }, hr.token);
+assert.deepEqual([hired.status, hired.data.salaryRate], [201, 50]);
+assert.equal((await call('DELETE', `/employees/${hired.data.id}`, null, hr.token)).status, 204);
+done('HR only reaches employees, with pay; admin reaches everything');
 
 const mail = `pay-${tag}@x.example`;
 const emp = (await call('POST', '/employees', { firstName: 'Pay', lastName: 'Test', email: mail, salaryType: 'monthly', salaryRate: 123 }, admin)).data;
@@ -70,7 +89,7 @@ assert.match((await call('POST', '/inventory', { name: 'Other', serialNumber: `s
 assert.equal((await call('PUT', `/inventory/${item.id}`, { name: 'Thing 2', serialNumber: `S-${tag}` }, staff.token)).status, 200);
 done('duplicate serial refused, saving the same item is fine');
 
-const mac = `02:00:${tag.slice(-8).replace(/../g, '$&:').slice(0, -1)}`;
+const mac = `02:00:${Date.now().toString(16).slice(-8).replace(/../g, '$&:').slice(0, -1)}`.toUpperCase();
 const reg = { mac, hostname: `CHK-${tag}`, os: 'x', cpu: 'x', ram: 1, ip: '127.0.0.1' };
 const pc = (await call('POST', '/agent/register', reg)).data;
 const status = async () => (await call('GET', '/machines', null, admin)).data.find((m) => m.id === pc.machineId)?.status;
@@ -115,7 +134,19 @@ forget(); samples(630, 0, 99, 2); assert.deepEqual(await kinds(), ['disk', 'cpu'
 setPc('Offline', "now()-interval '1 hour'"); assert.deepEqual(await kinds(), ['offline'], 'old numbers of an offline PC do not count');
 done('alerts: 10 busy minutes, a drive under 10%, offline over 5 minutes');
 
-const task = (await call('POST', `/machines/${pc.machineId}/tasks`, { action: 'assign', payload: '{}' }, staff.token)).data;
+const plan = (await call('POST', '/canvas', { department: `T-${tag}`, floor: 1 }, staff.token)).data;
+const putPlan = (version, rooms) => call('PUT', '/canvas/' + plan.id, { layoutJson: JSON.stringify({ rooms }), clientUpdatedAt: version }, staff.token);
+const saved = await putPlan(plan.updatedAt, [{ slots: [{ id: 's', machineId: null }] }]);
+assert.equal(saved.status, 200);
+assert.equal((await putPlan(plan.updatedAt, [])).status, 409);
+const placement = async (action) => (await call('POST', '/machines/' + pc.machineId + '/tasks', {
+  action, payload: JSON.stringify({ layoutId: plan.id, slotId: 's', machineId: pc.machineId }),
+}, staff.token)).data;
+const finishPlacement = async (action) => {
+  const pending = await placement(action);
+  assert.equal((await call('PATCH', '/tasks/' + pending.id + '/status', { status: 'completed' }, staff.token)).status, 200);
+};
+const task = await placement('assign');
 assert.equal((await call('PATCH', `/tasks/${task.id}/status`, { status: 'cancelled' }, staff.token)).data.status, 'Cancelled');
 assert.match((await call('PATCH', `/tasks/${task.id}/status`, { status: 'completed' }, staff.token)).error, /already finished/);
 const found = (await call('GET', `/tasks?status=Cancelled&q=chk-${tag}`, null, viewer.token)).data;
@@ -126,17 +157,80 @@ done('tasks can be cancelled, finished tasks stay finished, filters work');
 assert.equal((await call('PUT', `/machines/${pc.machineId}/employee`, { employeeId: emp.id }, staff.token)).status, 204);
 assert.equal((await call('PUT', `/inventory/${item.id}/machine`, { machineId: pc.machineId }, staff.token)).status, 204);
 assert.equal((await call('GET', '/machines', null, admin)).data.find((m) => m.id === pc.machineId).assignedEmployeeName, 'Pay Changed');
-const plan = (await call('POST', '/canvas', { department: `T-${tag}`, floor: 1 }, staff.token)).data;
-const saved = await call('PUT', `/canvas/${plan.id}`, { layoutJson: JSON.stringify({ rooms: [{ slots: [{ id: 's', machineId: pc.machineId }] }] }), clientUpdatedAt: plan.updatedAt }, staff.token);
-assert.equal(saved.status, 200, 'the time a save returns must work for the next save');
+await finishPlacement('assign');
 assert.match((await call('DELETE', `/machines/${pc.machineId}`, null, admin)).error, /floor plan/);
-assert.equal((await call('PUT', `/canvas/${plan.id}`, { layoutJson: '{"rooms":[]}', clientUpdatedAt: saved.data.updatedAt }, staff.token)).status, 200);
+await finishPlacement('unassign');
 assert.equal((await call('DELETE', `/machines/${pc.machineId}`, null, admin)).status, 204);
 assert.equal(await status(), undefined);
 assert.equal((await call('GET', '/inventory', null, admin)).data.find((i) => i.id === item.id).assignedMachineId, null);
 done('assign people and items; a PC can be removed only when offline and off the plan');
 
 const pc2 = (await call('POST', '/agent/register', { ...reg, mac: mac.replace(/^02/, '06'), hostname: `RMT-${tag}` })).data;
+for (const p of ['/employees', '/machines', '/inventory', '/tasks', '/canvas', '/forms', '/user-settings', '/audit']) assert.equal((await call('GET', p, null, agent1.token)).status, 403, `agent ${p}`);
+assert.equal((await fetch(`${API_URL}/hubs/machines/negotiate?negotiateVersion=1&access_token=${agent1.token}`, { method: 'POST' })).status, 403, 'agent live connection');
+await call('PUT', `/machines/${pc2.machineId}/employee`, { employeeId: agent1.employeeId }, staff.token);
+const report = (t, body = {}) => call('POST', '/tickets', { title: 'No sound', category: 'Headset', urgent: true, ...body }, t);
+for (const t of [viewer.token, hr.token]) assert.equal((await report(t)).status, 403);
+assert.match((await report(agent1.token, { title: ' ' })).error, /what is wrong/); assert.match((await report(agent1.token, { category: 'Pizza' })).error, /about/);
+const mineT = (await report(agent1.token)).data; const itsT = (await report(staff.token, { title: 'Order cables', category: 'Other', urgent: false })).data;
+assert.deepEqual([mineT.status, mineT.machineHostname, mineT.createdByName], ['Open', `RMT-${tag}`, `Agent ${tag}`], 'the PC is filled in');
+const tickets = async (t, q = '') => (await call('GET', `/tickets?q=${q}`, null, t)).data;
+assert.deepEqual((await tickets(agent1.token)).items.map((x) => x.id), [mineT.id], 'an agent sees only their own');
+assert.ok((await tickets(staff.token)).items.length >= 2); assert.equal((await tickets(hr.token)).items, undefined);
+assert.equal((await tickets(staff.token, `%23${mineT.number}`)).items[0].id, mineT.id);
+const step = (status, resolution, t = staff.token, id = mineT.id) => call('PATCH', `/tickets/${id}`, { status, resolution }, t);
+assert.equal((await step('Resolved', 'x', agent1.token)).status, 403);
+assert.equal((await step('InProgress')).data.assignedToName, `ITStaff ${tag}`);
+assert.match((await step('InProgress')).error, /already/); assert.match((await step('Resolved', ' ')).error, /how it was solved/);
+assert.deepEqual([(await step('Resolved', 'New headset')).data.resolution, (await tickets(agent1.token)).items[0].status], ['New headset', 'Resolved']);
+assert.equal((await step('Open')).data.assignedToName, null);
+for (let i = 0; i < 9; i++) assert.equal((await report(agent1.token)).status, 200);
+assert.match((await report(agent1.token)).error, /10 open tickets/);
+await step('Resolved', 'done', staff.token, itsT.id);
+done('agents reach only their own tickets, IT solves them');
+
+const thing = (await call('POST', '/inventory', { name: 'Test mouse', serialNumber: `M-${tag}` }, staff.token)).data;
+const moveItem = (machineId, t = staff.token) => call('POST', `/inventory/${thing.id}/move`, { machineId, reason: 'desk 4' }, t);
+const itemPc = async () => (await call('GET', '/inventory', null, staff.token)).data.find((i) => i.id === thing.id)?.assignedMachineId;
+const finish = (id, status) => call('PATCH', `/tasks/${id}/status`, { status }, staff.token);
+assert.equal((await moveItem(pc2.machineId, viewer.token)).status, 403);
+assert.match((await moveItem(null)).error, /not attached/);
+assert.match((await call('POST', `/machines/${pc2.machineId}/tasks`, { action: 'attach', payload: JSON.stringify({ itemId: thing.id }) }, staff.token)).error, /inventory/);
+const bring = (await moveItem(pc2.machineId)).data;
+assert.deepEqual([bring.action, bring.status, JSON.parse(bring.payload).itemName, await itemPc()], ['attach', 'Pending', 'Test mouse', null], 'nothing moves yet');
+assert.match((await moveItem(pc2.machineId)).error, /open task/);
+assert.equal((await finish(bring.id, 'cancelled')).status, 200); assert.equal(await itemPc(), null, 'cancelled');
+assert.equal((await finish((await moveItem(pc2.machineId)).data.id, 'completed')).status, 200); assert.equal(await itemPc(), pc2.machineId);
+assert.match((await moveItem(pc2.machineId)).error, /already attached/);
+const away = (await moveItem(null)).data;
+assert.equal(await itemPc(), pc2.machineId, 'still there until the task is complete');
+assert.equal((await finish(away.id, 'completed')).status, 200); assert.equal(await itemPc(), null);
+const add = async (type) => (await call('POST', '/inventory', { name: `Kit ${type}`, type, serialNumber: `${type}-${Math.random()}-${tag}` }, staff.token)).data.id;
+const bringItem = (id, machineId = pc2.machineId) => call('POST', `/inventory/${id}/move`, { machineId }, staff.token);
+const [m1, m2, m3, h1, h2, ups] = [await add('Monitor'), await add('LED monitor'), await add('MONITOR'), await add('Headset'), await add('USB Headset'), await add('Power')];
+await finish((await bringItem(m1)).data.id, 'completed');
+const screen2 = (await bringItem(m2)).data;
+assert.match((await bringItem(m3)).error, /already has 2 monitors/, 'one attached and one on its way');
+assert.match((await call('PUT', `/inventory/${m3}/machine`, { machineId: pc2.machineId }, staff.token)).error ?? '', /^$/, 'one is attached, so a direct import still fits');
+assert.match((await finish(screen2.id, 'completed')).error, /2 monitors/, 'checked again when the task is completed');
+await finish(screen2.id, 'cancelled');
+assert.equal((await call('PUT', `/inventory/${h1}/machine`, { machineId: pc2.machineId }, staff.token)).status, 204);
+assert.match((await bringItem(h2)).error, /already has a headset/);
+const oldOut = (await bringItem(h1, null)).data; const newIn = (await bringItem(h2)).data;
+assert.equal(newIn.status, 'Pending', 'a swap may be planned while the old one is on its way out');
+assert.match((await finish(newIn.id, 'completed')).error, /headset/, 'but the old one has to go first');
+await finish(oldOut.id, 'completed'); assert.equal((await finish(newIn.id, 'completed')).status, 200);
+assert.equal((await call('PUT', `/inventory/${ups}/machine`, { machineId: pc2.machineId }, staff.token)).status, 204, 'no limit for other items');
+assert.match((await call('PUT', `/inventory/${ups}`, { name: 'x', type: 'Webcam headset', serialNumber: null }, staff.token)).error, /already has a headset/, 'nor by changing the type');
+for (const id of [m1, m2, m3, h1, h2, ups]) await call('DELETE', `/inventory/${id}`, null, staff.token);
+done('a PC takes 2 monitors and 1 of each other kit item, on every way in');
+
+const lost = (await moveItem(pc2.machineId)).data;
+await call('DELETE', `/inventory/${thing.id}`, null, staff.token);
+assert.match((await finish(lost.id, 'completed')).error, /deleted/);
+assert.equal((await finish(lost.id, 'cancelled')).status, 200);
+done('items move only when their task is completed, one task at a time');
+
 const remote = (body, t = staff.token) => call('POST', `/machines/${pc2.machineId}/remote`, body, t);
 /** The app's live connection, spoken by hand. got() lists what the server sent under a name. */
 async function openHub(t) {
@@ -149,7 +243,7 @@ async function openHub(t) {
   say({ protocol: 'json', version: 1 }); await wait(200);
   return { connectionId, ws, invoke: (target, ...args) => say({ type: 1, target, arguments: args }), got: (name) => seen.filter((m) => m.target === name).map((m) => m.arguments) };
 }
-const mine = await openHub(staff.token); const other = await openHub(admin);
+let mine = await openHub(staff.token); const other = await openHub(admin);
 const ask = { control: true, connectionId: mine.connectionId };
 assert.equal((await remote(ask, viewer.token)).status, 403);
 assert.match((await remote(ask)).error, /not online/);
@@ -193,6 +287,10 @@ assert.equal(told('remoteInput').length, 1, 'view only');
 assert.equal((await call('PUT', `/users/${staff.id}/role`, { role: 'Viewer' }, admin)).status, 204); await wait(200);
 assert.match(lastEnd().reason, /role/);
 await call('PUT', `/users/${staff.id}/role`, { role: 'ITStaff' }, admin);
+staff.token = (await login(staff.name, 'second-pass')).token;
+mine.ws.close();
+mine = await openHub(staff.token);
+ask.connectionId = mine.connectionId;
 const four = await begin(true); agent.close(); await wait(400);
 assert.deepEqual(lastEnd(), { sessionId: four, reason: 'The PC went offline.' });
 const back = await connect(pc2.machineToken); back.onmessage = agent.onmessage; await wait(200);
@@ -222,12 +320,14 @@ assert.ok((await call('POST', approve)).data.includes('Nothing was changed'));
 done('opening an approval link decides nothing, confirming does, once');
 
 await call('PUT', `/users/${viewer.id}/role`, { role: 'ITStaff' }, admin);
+assert.equal((await call('GET', '/employees', null, viewer.token)).status, 401);
+viewer.token = (await login(viewer.name, 'first-pass')).token;
 assert.equal((await call('POST', '/inventory', { name: 'Now allowed' }, viewer.token)).status, 201);
 assert.equal((await call('DELETE', `/users/${viewer.id}`, null, admin)).status, 204);
 assert.equal((await call('GET', '/employees', null, viewer.token)).status, 401);
 assert.equal((await call('POST', `/users/${viewer.id}/activate`, null, admin)).status, 204);
-assert.equal((await call('GET', '/employees', null, viewer.token)).status, 200);
-done('role changes and deactivation work at once, on the same sign-in');
+assert.equal((await call('GET', '/employees', null, viewer.token)).status, 401);
+done('role changes and deactivation revoke prior sign-ins permanently');
 
 const log = (await call('GET', '/audit?pageSize=100', null, admin)).data.items;
 for (const [action, who] of [['Employee.Created', 'admin'], ['Employee.Updated', staff.name], ['Inventory.Created', staff.name], ['Canvas.Updated', staff.name], ['Settings.Updated', staff.name], ['Machine.Deleted', 'admin'], ['UserRoleChanged', 'admin']])

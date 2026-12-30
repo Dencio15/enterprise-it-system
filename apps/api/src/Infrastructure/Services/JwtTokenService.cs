@@ -16,7 +16,7 @@ public class JwtTokenService(IConfiguration config) : IJwtTokenService
     private readonly string _audience = config["Jwt:Audience"] ?? "EnterpriseIT";
     private readonly int _expiryMinutes = int.Parse(config["Jwt:ExpiryMinutes"] ?? "60");
 
-    public string GenerateToken(User user)
+    public string GenerateToken(User user, Guid sessionId, DateTimeOffset expiry)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -26,6 +26,7 @@ public class JwtTokenService(IConfiguration config) : IJwtTokenService
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new Claim(JwtRegisteredClaimNames.UniqueName, user.Username),
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
+            new Claim("session_id", sessionId.ToString()),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
 
@@ -33,7 +34,7 @@ public class JwtTokenService(IConfiguration config) : IJwtTokenService
             issuer: _issuer,
             audience: _audience,
             claims: claims,
-            expires: GetExpiry().UtcDateTime,
+            expires: expiry.UtcDateTime,
             signingCredentials: creds);
 
         return new JwtSecurityTokenHandler().WriteToken(token);

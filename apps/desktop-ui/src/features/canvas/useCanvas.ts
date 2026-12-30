@@ -53,32 +53,51 @@ export function useCanvasSaver() {
   const patch = (id: string, change: Partial<CanvasLayoutDto>) =>
     qc.setQueryData<CanvasLayoutDto[]>(['canvas'], (all) => all?.map((l) => l.id === id ? { ...l, ...change } : l));
 
-  return useCallback(async (id: string, layoutJson: string) => {
+  return useCallback(async (base: CanvasLayoutDto, layoutJson: string) => {
+    const { id } = base;
+    let version = base.updatedAt;
+    let confirmed = base.layoutJson;
+    const current = () => qc.getQueryData<CanvasLayoutDto[]>(['canvas'])?.find((l) => l.id === id);
     waiting.current.set(id, layoutJson);
-    // A reload already on its way would bring back the plan from before this change
-    await qc.cancelQueries({ queryKey: ['canvas'] });
-    patch(id, { layoutJson: waiting.current.get(id) ?? layoutJson });
     if (running.current.has(id)) return;
-
     running.current.add(id);
+    let draft = layoutJson;
     try {
       while (waiting.current.has(id)) {
-        const json = waiting.current.get(id)!;
+        await qc.cancelQueries({ queryKey: ['canvas'] });
+        draft = waiting.current.get(id)!;
         waiting.current.delete(id);
-        const clientUpdatedAt = qc.getQueryData<CanvasLayoutDto[]>(['canvas'])?.find((l) => l.id === id)?.updatedAt;
-        const saved = await request<CanvasLayoutDto>(`/api/canvas/${id}`,
-          { method: 'PUT', body: JSON.stringify({ layoutJson: json, clientUpdatedAt }) }, useAuthStore.getState().token);
-        patch(id, { updatedAt: saved.updatedAt });
+        // Never borrow a newer timestamp from a background refresh for an older edit.
+        if (current()?.updatedAt !== version) throw new ApiError(409, 'The plan changed.');
+        patch(id, { layoutJson: draft });
+        const saved = await request<CanvasLayoutDto>('/api/canvas/' + id,
+          { method: 'PUT', body: JSON.stringify({ layoutJson: draft, clientUpdatedAt: version }) }, useAuthStore.getState().token);
+        const latest = current();
+        if (latest?.updatedAt !== version && latest?.updatedAt !== saved.updatedAt)
+          throw new ApiError(409, 'The plan changed.');
+        version = saved.updatedAt;
+        confirmed = saved.layoutJson;
+        patch(id, { updatedAt: version, layoutJson: waiting.current.get(id) ?? saved.layoutJson });
       }
     } catch (e) {
+      const copy = waiting.current.get(id) ?? draft;
       waiting.current.delete(id);
+      if (current()?.updatedAt === version) patch(id, { layoutJson: confirmed });
       toast.error(e instanceof ApiError && e.status === 409
-        ? 'Someone else changed this plan. It was reloaded, so please redo your last change.'
-        : 'The plan could not be saved, so your last change was taken back.');
-      await qc.invalidateQueries({ queryKey: ['canvas'] });
+        ? 'Plan changed. Review the latest version before reapplying edits.'
+        : 'Save not confirmed. ' + (e instanceof Error ? e.message : 'Refresh and check the plan.'), {
+        duration: Infinity,
+        action: { label: 'Download draft', onClick: () => {
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(new Blob([copy], { type: 'application/json' }));
+          link.download = 'floor-plan-' + id + '.json';
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        } },
+      });
+      void qc.invalidateQueries({ queryKey: ['canvas'] });
     } finally {
       running.current.delete(id);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qc]);
 }

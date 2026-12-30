@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace EnterpriseIT.Api.Controllers;
 
 [ApiController]
-[Authorize]
+[Authorize(Roles = Roles.ItReaders)]
 public class TasksController(ISender sender) : ControllerBase
 {
     public record DispatchRequest(string Action, string? Payload);
@@ -40,7 +40,8 @@ public class TasksController(ISender sender) : ControllerBase
         if (result.IsFailed)
         {
             var error = result.Errors[0].Message;
-            return error.Contains("not found") ? NotFound(new { error }) : BadRequest(new { error });
+            return error.StartsWith("Placement conflict:") ? Conflict(new { error })
+                 : error.Contains("not found") ? NotFound(new { error }) : BadRequest(new { error });
         }
         return Ok(result.Value);
     }

@@ -41,6 +41,31 @@ public class Machine
         };
     }
 
+    public static string? NormalizeMac(string? raw)
+    {
+        var value = raw?.Trim();
+        if (value == null || !System.Text.RegularExpressions.Regex.IsMatch(value,
+            @"^(?:[0-9a-fA-F]{12}|[0-9a-fA-F]{2}([:-])(?:[0-9a-fA-F]{2}\1){4}[0-9a-fA-F]{2})$")) return null;
+        var hex = value.Replace("-", "").Replace(":", "").ToUpperInvariant();
+        if (hex is not { Length: 12 } || !hex.All(char.IsAsciiHexDigit) || hex == "000000000000" ||
+            (Convert.ToByte(hex[..2], 16) & 1) != 0) return null;
+        return string.Join(":", Enumerable.Range(0, 6).Select(i => hex.Substring(i * 2, 2)));
+    }
+
+    public static bool ValidInventory(string? hostname, string? os, string? cpu, int? ram, string? ip) =>
+        !string.IsNullOrWhiteSpace(hostname) && hostname.Length <= 255 && os is not { Length: > 255 } &&
+        cpu is not { Length: > 255 } && ram is not <= 0 &&
+        (ip == null || (ip.Length <= 45 && System.Net.IPAddress.TryParse(ip, out _)));
+
+    public void RecordStartup(string? hostname, string? os, string? cpu, int? ram, string? ip)
+    {
+        if (!string.IsNullOrWhiteSpace(hostname)) Hostname = hostname.Trim();
+        if (!string.IsNullOrWhiteSpace(os)) Os = os;
+        if (!string.IsNullOrWhiteSpace(cpu)) Cpu = cpu;
+        if (ram.HasValue) RamMb = ram;
+        MarkOnline(ip);
+    }
+
     public void MarkOnline(string? ip = null)
     {
         Status = MachineStatus.Online;
@@ -54,10 +79,15 @@ public class Machine
     public bool CanRegisterAgain => MachineToken.StartsWith(ResetPrefix);
 
     /// <summary>Makes the old key useless and lets the PC register once more. The random part keeps the value unguessable.</summary>
-    public void ResetKey() => MachineToken = ResetPrefix + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+    public void ResetKey()
+    {
+        MachineToken = ResetPrefix + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+        MarkOffline();
+    }
 
     public void RegisterAgain(string hostname, string? ip, string? os, string? cpu, int? ramMb, string machineToken)
     {
+        Status = MachineStatus.Pending;
         Hostname = hostname;
         IpAddress = ip;
         Os = os;

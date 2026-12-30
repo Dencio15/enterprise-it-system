@@ -116,7 +116,7 @@ function RemoteViewer({ machineId, hostname, session, onClose }: { machineId: st
           <DialogDescription className="flex items-center flex-1 gap-1.5 text-xs">
             {session.control ? <MousePointer2 size={12} /> : <Eye size={12} />} {session.control ? 'View and control' : 'View only'}
           </DialogDescription>
-          {!over && <Button size="sm" className="text-white bg-red-600 hover:bg-red-500" onClick={onClose}>{phase === 'asking' ? 'Cancel' : 'End session'}</Button>}
+          {!over && <Button size="sm" variant="danger" onClick={onClose}>{phase === 'asking' ? 'Cancel' : 'End session'}</Button>}
         </div>
         {over || phase === 'asking' ? (
           <div role="status" className="flex flex-col items-center justify-center flex-1 gap-3 px-6 text-sm text-center text-muted-foreground">

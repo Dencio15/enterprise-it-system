@@ -16,7 +16,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace EnterpriseIT.Api.Controllers;
 
 [ApiController]
-[Authorize]
+[Authorize(Roles = Roles.ItReaders)]
 [Route("api/forms")]
 public class FormsController(ISender sender) : ControllerBase
 {

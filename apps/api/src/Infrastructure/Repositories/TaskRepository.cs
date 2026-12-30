@@ -58,6 +58,18 @@ public class TaskRepository(AppDbContext db) : ITaskRepository
             t.Payload != null && t.Payload.Contains(layoutId.ToString()),
             ct);
 
+    public async Task<IReadOnlyList<AppTask>> GetOpenItemMovesAsync(Guid machineId, CancellationToken ct = default) =>
+        await db.Tasks.Where(t =>
+            t.MachineId == machineId && (t.Action == "attach" || t.Action == "detach") &&
+            (t.Status == Domain.Enums.TaskStatus.Pending || t.Status == Domain.Enums.TaskStatus.Running)).ToListAsync(ct);
+
+    public Task<bool> HasOpenItemMoveAsync(Guid itemId, CancellationToken ct = default) =>
+        db.Tasks.AnyAsync(t =>
+            (t.Action == "attach" || t.Action == "detach") &&
+            (t.Status == Domain.Enums.TaskStatus.Pending || t.Status == Domain.Enums.TaskStatus.Running) &&
+            t.Payload != null && t.Payload.Contains(itemId.ToString()),
+            ct);
+
     public Task<bool> HasOpenPlacementAsync(Guid machineId, CancellationToken ct = default) =>
         db.Tasks.AnyAsync(t =>
             t.MachineId == machineId &&

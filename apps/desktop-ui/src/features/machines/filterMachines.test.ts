@@ -10,8 +10,8 @@ const fleet = [
 ];
 const names = (list: Machine[]) => list.map((m) => m.hostname);
 
-test('puts offline first and sorts names by number', () => {
-  expect(names(filterMachines(fleet, '', null))).toEqual(['PC-2', 'PC-10', 'PC-3', 'PC-1']);
+test('puts online first and sorts names by number', () => {
+  expect(names(filterMachines(fleet, '', null))).toEqual(['PC-1', 'PC-3', 'PC-2', 'PC-10']);
 });
 
 test('searches IP and employee, ignoring case and spaces', () => {

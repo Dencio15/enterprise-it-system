@@ -5,6 +5,8 @@ export interface MachineStatusChangedPayload {
   machineId: string;
   status: MachineStatus;
   hostname?: string;
+  lastSeenAt?: string;
+  inventoryChanged?: boolean;
 }
 
 export interface MetricsUpdatedPayload extends MachineMetrics {}

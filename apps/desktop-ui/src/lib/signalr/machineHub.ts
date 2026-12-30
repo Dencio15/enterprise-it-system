@@ -1,23 +1,23 @@
 import { useEffect, useRef } from 'react';
 import { HubConnectionBuilder, HubConnectionState } from '@microsoft/signalr';
-import type { MachineStatusChangedPayload, MetricsUpdatedPayload, TaskCompletedPayload } from '@enterprise-it/shared';
+import type { Machine, MachineStatusChangedPayload, MetricsUpdatedPayload, TaskCompletedPayload } from '@enterprise-it/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuthStore } from '@/store/authStore';
 import { useMachineStore } from '@/store/machineStore';
 import { API_BASE } from '@/lib/api-client';
 
-export function useMachineHub() {
+export function useMachineHub(enabled: boolean) {
   const token = useAuthStore((s) => s.token);
   const { setMachineStatus, setMachineMetrics, setHubConnection } = useMachineStore();
   const qc = useQueryClient();
   const connectionRef = useRef<ReturnType<HubConnectionBuilder['build']> | null>(null);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !enabled) return;
 
     const connection = new HubConnectionBuilder()
-      .withUrl(`${API_BASE}/hubs/machines?access_token=${token}`)
+      .withUrl(`${API_BASE}/hubs/machines`, { accessTokenFactory: () => token })
       // Keep trying for as long as the app is open: 2, 4, 8 ... at most every 30 seconds
       .withAutomaticReconnect({ nextRetryDelayInMilliseconds: (r) => Math.min(30_000, 2000 * 2 ** r.previousRetryCount) })
       .build();
@@ -25,11 +25,19 @@ export function useMachineHub() {
     connectionRef.current = connection;
 
     connection.on('MachineStatusChanged', (payload: MachineStatusChangedPayload) => {
+      if (connectionRef.current !== connection) return;
       setMachineStatus(payload.machineId, payload.status);
+      qc.setQueryData<Machine[]>(['machines'], (list) => list?.map((m) =>
+        m.id === payload.machineId ? {
+          ...m, status: payload.status, hostname: payload.hostname ?? m.hostname,
+          lastSeenAt: payload.lastSeenAt ?? m.lastSeenAt,
+        } : m));
+      if (payload.inventoryChanged || payload.hostname && !qc.getQueryData<Machine[]>(['machines'])?.some(m => m.id === payload.machineId))
+        void qc.invalidateQueries({ queryKey: ['machines'], exact: true });
     });
 
     connection.on('MetricsUpdated', (payload: MetricsUpdatedPayload) => {
-      setMachineMetrics(payload.machineId, payload);
+      if (connectionRef.current === connection) setMachineMetrics(payload.machineId, payload);
     });
 
     connection.on('TaskCompleted', (payload: TaskCompletedPayload) => {
@@ -38,6 +46,7 @@ export function useMachineHub() {
       if (ok) toast.success(label, { description: payload.output ?? undefined });
       else    toast.error(label,   { description: payload.output ?? undefined });
       qc.invalidateQueries({ queryKey: ['tasks'] });
+      qc.invalidateQueries({ queryKey: ['inventory'] });
       qc.invalidateQueries({ queryKey: ['canvas'] });
     });
 
@@ -61,11 +70,12 @@ export function useMachineHub() {
 
     return () => {
       stopped = true;
+      connectionRef.current = null;
       clearTimeout(retry);
       setHubConnection(null);
       if (connection.state !== HubConnectionState.Disconnected) {
         connection.stop();
       }
     };
-  }, [token, setMachineStatus, setMachineMetrics, setHubConnection, qc]);
+  }, [token, enabled, setMachineStatus, setMachineMetrics, setHubConnection, qc]);
 }

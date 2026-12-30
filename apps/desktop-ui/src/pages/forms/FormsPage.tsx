@@ -171,8 +171,8 @@ export function FormsPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-lg font-semibold text-foreground">Forms &amp; Approvals</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{isLoading || isError ? '\u00A0' : <>{filtered.length} / {forms?.length ?? 0} forms</>}</p>
+          <h1 className="text-lg font-semibold text-foreground">Forms and approvals</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">Requests from employees, and whether they are approved</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}
@@ -180,8 +180,8 @@ export function FormsPage() {
             <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} /> Refresh
           </Button>
           {canEdit && <Button size="sm" onClick={() => setComposing('new')}
-            className="flex items-center gap-2 text-xs bg-blue-600 hover:bg-blue-500 text-white">
-            <Plus size={13} /> New Form
+           >
+            <Plus size={13} /> New form
           </Button>}
         </div>
       </div>

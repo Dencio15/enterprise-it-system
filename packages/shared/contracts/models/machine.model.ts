@@ -31,6 +31,7 @@ export interface MachineMetrics {
   cpuPct: number | null;
   ramPct: number | null;
   diskGb: number | null;
+  diskFreePct?: number | null;
   netUp: number | null;
   netDown: number | null;
 }

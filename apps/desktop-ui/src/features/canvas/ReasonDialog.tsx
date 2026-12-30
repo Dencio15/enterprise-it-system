@@ -50,7 +50,7 @@ export function ReasonDialog({ title, children, action, placeholder, required, o
           {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={requestClose}>Cancel</Button>
-            <Button type="submit" size="sm" disabled={busy || (required && !reason.trim())} className="text-white bg-blue-600 hover:bg-blue-500">{busy ? 'Creating…' : action}</Button>
+            <Button type="submit" size="sm" disabled={busy || (required && !reason.trim())}>{busy ? 'Creating…' : action}</Button>
           </DialogFooter>
         </form>
         {discardDialog}

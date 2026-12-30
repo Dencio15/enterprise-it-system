@@ -25,9 +25,9 @@ public class UpdateEmployeeCommandHandler(IEmployeeRepository repo, ICurrentUser
         employee.Update(
             r.FirstName, r.LastName, r.Email,
             r.Role, r.Status, r.Position, r.Department,
-            caller.IsAdmin ? r.SalaryType : employee.SalaryType,
-            caller.IsAdmin ? r.SalaryRate : employee.SalaryRate,
-            caller.IsAdmin ? r.CommissionRate : employee.CommissionRate,
+            caller.SeesPay ? r.SalaryType : employee.SalaryType,
+            caller.SeesPay ? r.SalaryRate : employee.SalaryRate,
+            caller.SeesPay ? r.CommissionRate : employee.CommissionRate,
             r.HireDate, r.TerminationDate, r.Notes, r.IsActive);
 
         await repo.SaveChangesAsync(ct);
